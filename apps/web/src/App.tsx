@@ -12,6 +12,9 @@ import {
   WandSparkles,
   Zap,
 } from "lucide-react"
+import { useEffect, useState } from "react"
+import type { AppEvent } from "@tikwiwid/shared"
+import { eventLabel, fetchEvents } from "@/lib/events"
 
 const navigation = [
   { label: "Ringkasan", icon: LayoutDashboard, active: true },
@@ -29,6 +32,40 @@ const status = [
 ] as const
 
 export function App() {
+  const [events, setEvents] = useState<AppEvent[]>([])
+  const [socketStatus, setSocketStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting")
+
+  useEffect(() => {
+    fetchEvents().then(setEvents).catch(() => undefined)
+
+    let socket: WebSocket | undefined
+    let reconnectTimer: number | undefined
+    let stopped = false
+
+    const connect = () => {
+      socket = new WebSocket("ws://127.0.0.1:3000/ws?channel=dashboard")
+      socket.addEventListener("open", () => setSocketStatus("connected"))
+      socket.addEventListener("message", (message) => {
+        const packet = JSON.parse(message.data as string) as { type: "event"; event: AppEvent }
+        if (packet.type === "event") {
+          setEvents((current) => [...current.slice(-49), packet.event])
+        }
+      })
+      socket.addEventListener("close", () => {
+        if (stopped) return
+        setSocketStatus("reconnecting")
+        reconnectTimer = window.setTimeout(connect, 1500)
+      })
+    }
+
+    connect()
+    return () => {
+      stopped = true
+      if (reconnectTimer) window.clearTimeout(reconnectTimer)
+      socket?.close()
+    }
+  }, [])
+
   return (
     <div className="dashboard-shell">
       <aside className="sidebar">
@@ -100,15 +137,32 @@ export function App() {
                 <p className="eyebrow">Realtime</p>
                 <h2>Event live</h2>
               </div>
-              <span className="live-badge">Menunggu</span>
+              <span className={`live-badge ${socketStatus}`}>
+                {socketStatus === "connected" ? "Terhubung" : socketStatus === "reconnecting" ? "Menghubungkan..." : "Menunggu"}
+              </span>
             </div>
-            <div className="empty-state">
-              <div className="empty-icon">
-                <Radio size={22} />
+            {events.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-icon">
+                  <Radio size={22} />
+                </div>
+                <h3>Belum ada event</h3>
+                <p>Hubungkan TikTok atau kirim event uji lewat Simulator.</p>
               </div>
-              <h3>Belum ada event</h3>
-              <p>Hubungkan TikTok atau kirim event uji lewat Simulator.</p>
-            </div>
+            ) : (
+              <div className="event-feed" aria-live="polite">
+                {events.toReversed().map((event) => (
+                  <article className="event-row" key={event.id}>
+                    <span className={`event-type event-type-${event.type}`}>{event.type}</span>
+                    <div>
+                      <strong>{event.user?.nickname ?? eventLabel(event)}</strong>
+                      {event.user ? <p>{eventLabel(event)}</p> : null}
+                    </div>
+                    <time>{new Date(event.timestamp).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
+                  </article>
+                ))}
+              </div>
+            )}
           </article>
 
           <article className="panel session-panel">

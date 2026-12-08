@@ -10,3 +10,54 @@ export const eventSourceSchema = z.enum([
 ])
 
 export type EventSource = z.infer<typeof eventSourceSchema>
+
+const baseEventSchema = z.object({
+  id: z.string().uuid(),
+  source: eventSourceSchema,
+  timestamp: z.number().int().nonnegative(),
+  user: z.object({
+    id: z.string(),
+    username: z.string(),
+    nickname: z.string(),
+    avatarUrl: z.string().optional(),
+  }).optional(),
+  raw: z.unknown().optional(),
+})
+
+export const chatEventSchema = baseEventSchema.extend({
+  type: z.literal("chat"),
+  message: z.string(),
+})
+
+export const giftEventSchema = baseEventSchema.extend({
+  type: z.literal("gift"),
+  gift: z.object({
+    id: z.number(),
+    name: z.string(),
+    diamondValue: z.number().nonnegative(),
+    imageUrl: z.string().optional(),
+  }),
+  count: z.number().int().positive(),
+})
+
+export const donationEventSchema = baseEventSchema.extend({
+  type: z.literal("donation"),
+  amount: z.number().nonnegative(),
+  currency: z.literal("IDR"),
+  message: z.string().optional(),
+  donorName: z.string(),
+})
+
+export const viewerCountEventSchema = baseEventSchema.extend({
+  type: z.literal("viewer_count"),
+  count: z.number().int().nonnegative(),
+})
+
+export const appEventSchema = z.discriminatedUnion("type", [
+  chatEventSchema,
+  giftEventSchema,
+  donationEventSchema,
+  viewerCountEventSchema,
+])
+
+export type AppEvent = z.infer<typeof appEventSchema>

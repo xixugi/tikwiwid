@@ -40,3 +40,8 @@ body {
   font-weight: 700;
   letter-spacing: 0.16em;
 }
+
+.overlay-status {
+  color: #71717a;
+  font-size: 11px;
+}

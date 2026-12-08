@@ -472,6 +472,68 @@ button {
   letter-spacing: -0.04em;
 }
 
+.live-badge.connected {
+  border-color: rgb(74 222 128 / 16%);
+  background: rgb(74 222 128 / 8%);
+  color: #86efac;
+}
+
+.event-feed {
+  max-height: 330px;
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  overflow-y: auto;
+}
+
+.event-row {
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid rgb(255 255 255 / 5%);
+  padding: 8px 4px;
+}
+
+.event-row strong {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-row p,
+.event-row time {
+  color: #71717a;
+  font-size: 11px;
+}
+
+.event-row p {
+  margin: 3px 0 0;
+}
+
+.event-row time {
+  font-variant-numeric: tabular-nums;
+}
+
+.event-type {
+  width: fit-content;
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 3%);
+  color: #a1a1aa;
+  padding: 4px 7px;
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.event-type-chat { color: #bfdbfe; }
+.event-type-gift { color: #fde68a; }
+.event-type-donation { color: #86efac; }
+.event-type-viewer_count { color: #d8b4fe; }
+
 @media (max-width: 900px) {
   .dashboard-shell {
     grid-template-columns: 76px minmax(0, 1fr);

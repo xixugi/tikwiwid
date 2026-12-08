@@ -1,0 +1,41 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { randomUUID } from "node:crypto"
+import type { AppEvent } from "@tikwiwid/shared"
+
+let tempDir = ""
+let insertEvent: (event: AppEvent) => void
+let listEvents: (limit?: number) => AppEvent[]
+let closeDatabase: () => void
+
+beforeAll(async () => {
+  tempDir = mkdtempSync(join(tmpdir(), "tikwiwid-db-"))
+  process.env.DATA_DIR = tempDir
+  const db = await import("./index")
+  insertEvent = db.insertEvent
+  listEvents = db.listEvents
+  closeDatabase = db.closeDatabase
+})
+
+afterAll(() => {
+  closeDatabase()
+  rmSync(tempDir, { recursive: true, force: true })
+})
+
+describe("event database", () => {
+  it("membaca kembali event yang disimpan", () => {
+    const event: AppEvent = {
+      id: randomUUID(),
+      source: "simulator",
+      type: "chat",
+      timestamp: Date.now(),
+      message: "Pesan tersimpan",
+    }
+
+    insertEvent(event)
+
+    expect(listEvents(50)).toContainEqual(event)
+  })
+})
