@@ -25,6 +25,20 @@ export {
   type FollowPayload,
 } from './adapters/tiktok';
 
+export {
+  ObsConnector,
+  ObsEventType,
+  type ObsConnectorConfig,
+  type SceneChangedPayload,
+  type SourceVisibilityChangedPayload,
+  type SourceActiveChangedPayload,
+  type RecordingStateChangedPayload,
+  type StreamingStateChangedPayload,
+  type UpdateTextSourceCommand,
+  type ChangeSceneCommand,
+  type ToggleSourceVisibilityCommand,
+  type TriggerTransitionCommand,
+} from './adapters/obs';
+
 // Future adapters
-// export { OBSConnector } from './adapters/obs';
 // export { YoutubeConnector } from './adapters/youtube';
