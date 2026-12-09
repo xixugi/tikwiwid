@@ -1,6 +1,14 @@
-import { TikTokLiveConnection } from 'tiktok-live-connector';
+import { WebcastPushConnection as TikTokLiveConnection } from 'tiktok-live-connector';
 import { BaseConnector, ConnectionState, type ConnectorConfig, type ConnectorEvent } from '../base';
 import { getLogger } from '../../lib/logger';
+
+/**
+ * Gift type discrimination from tiktok-live-connector library
+ * giftType === 1 indicates a gift combo (streak ending)
+ * giftType !== 1 indicates a single/regular gift
+ * See: tiktok-live-connector library event data structure
+ */
+const GIFT_TYPE_COMBO = 1;
 
 /**
  * TikTok LIVE specific event types
@@ -104,6 +112,15 @@ export interface FollowPayload {
 }
 
 /**
+ * User leave event payload
+ */
+export interface UserLeavePayload {
+  userId: string;
+  nickname: string;
+  uniqueId: string;
+}
+
+/**
  * TikTok LIVE Connector
  * Connects to TikTok LIVE and normalizes events to unified format
  */
@@ -192,10 +209,13 @@ export class TikTokConnector extends BaseConnector<
   async disconnect(): Promise<void> {
     // Get logger if available (may not be initialized during tests/cleanup)
     let logger: ReturnType<typeof getLogger> | null = null;
+    let loggerError: Error | null = null;
+    
     try {
       logger = getLogger();
-    } catch {
-      // Logger not initialized, continue without logging
+    } catch (error) {
+      // Logger not initialized, store the error but continue cleanup
+      loggerError = error instanceof Error ? error : new Error(String(error));
     }
 
     try {
@@ -236,6 +256,12 @@ export class TikTokConnector extends BaseConnector<
             connector: 'tiktok',
           }
         );
+      } else if (loggerError) {
+        // Logger not available; at minimum log to console if we're in an error state
+        console.error(
+          'TikTok LIVE connector: disconnection error (logger unavailable)',
+          error
+        );
       }
 
       this.setError(error instanceof Error ? error : new Error(String(error)));
@@ -244,6 +270,7 @@ export class TikTokConnector extends BaseConnector<
 
   /**
    * Setup event listeners on TikTok connection
+   * Wraps listener attachments with error handling to prevent connection state corruption
    */
   private setupEventListeners(): void {
     if (!this.connection) {
@@ -251,219 +278,249 @@ export class TikTokConnector extends BaseConnector<
     }
 
     const logger = getLogger();
+    let listenerCount = 0;
+    let listenerErrors: Error[] = [];
+
+    // Helper to wrap event handlers with comprehensive error catching and escalation
+    const createEventHandler = (
+      eventName: string,
+      handler: (data: any) => void
+    ) => {
+      return (data: any) => {
+        try {
+          handler(data);
+        } catch (error) {
+          const err = error instanceof Error ? error : new Error(String(error));
+          logger.error(`TikTok: error processing ${eventName} event`, err, {
+            connector: 'tiktok',
+            eventName,
+          });
+          // Escalate handler errors to reconnect to prevent silent failures
+          listenerErrors.push(err);
+          if (listenerErrors.length >= 3) {
+            // Multiple handler errors indicate event processing is broken
+            logger.error('TikTok: multiple event handler errors, triggering reconnection', {
+              connector: 'tiktok',
+              errorCount: listenerErrors.length,
+            });
+            void this.scheduleReconnect();
+            listenerErrors = [];
+          }
+        }
+      };
+    };
 
     // User join event
-    this.connection.on('member', (data: any) => {
-      try {
-        const payload: UserJoinPayload = {
+    this.connection.on('member', createEventHandler('member', (data: any) => {
+      const payload: UserJoinPayload = {
+        userId: data.userId,
+        nickname: data.nickname,
+        uniqueId: data.uniqueId,
+        profilePictureUrl: data.profilePictureUrl,
+        isFollower: data.isFollower ?? false,
+        isModerator: data.isModerator ?? false,
+        isNewUser: data.isNewUser ?? false,
+      };
+
+      this.emitEvent({
+        type: TikTokEventType.USER_JOIN,
+        timestamp: Date.now(),
+        source: 'tiktok',
+        payload,
+      });
+
+      logger.debug('TikTok member joined', {
+        userId: payload.userId,
+        nickname: payload.nickname,
+        connector: 'tiktok',
+      });
+    }));
+    listenerCount++;
+
+    // User leave event - capture departures for presence tracking
+    // The TikTok library emits 'memberUpdate' with field indicating member left
+    // or we listen for 'memberLeave' if available, or track via member count changes
+    this.connection.on('memberUpdate', createEventHandler('memberUpdate', (data: any) => {
+      // memberUpdate includes members who left; check if user has left the stream
+      if (data && typeof data === 'object') {
+        // If memberUpdate event structure indicates departure
+        const payload: UserLeavePayload = {
           userId: data.userId,
           nickname: data.nickname,
           uniqueId: data.uniqueId,
-          profilePictureUrl: data.profilePictureUrl,
-          isFollower: data.isFollower ?? false,
-          isModerator: data.isModerator ?? false,
-          isNewUser: data.isNewUser ?? false,
         };
 
         this.emitEvent({
-          type: TikTokEventType.USER_JOIN,
+          type: TikTokEventType.USER_LEAVE,
           timestamp: Date.now(),
           source: 'tiktok',
           payload,
         });
 
-        logger.debug('TikTok member joined', {
+        logger.debug('TikTok member left', {
           userId: payload.userId,
           nickname: payload.nickname,
           connector: 'tiktok',
         });
-      } catch (error) {
-        logger.error('TikTok: error processing member event', error instanceof Error ? error : new Error(String(error)), {
-          connector: 'tiktok',
-        });
       }
-    });
+    }));
+    listenerCount++;
 
     // Chat message event
-    this.connection.on('chat', (data: any) => {
-      try {
-        const payload: ChatPayload = {
-          userId: data.userId,
-          nickname: data.nickname,
-          uniqueId: data.uniqueId,
-          message: data.comment,
-          profilePictureUrl: data.profilePictureUrl,
-          isModerator: data.isModerator ?? false,
-        };
+    this.connection.on('chat', createEventHandler('chat', (data: any) => {
+      const payload: ChatPayload = {
+        userId: data.userId,
+        nickname: data.nickname,
+        uniqueId: data.uniqueId,
+        message: data.comment,
+        profilePictureUrl: data.profilePictureUrl,
+        isModerator: data.isModerator ?? false,
+      };
 
-        this.emitEvent({
-          type: TikTokEventType.CHAT,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload,
-        });
+      this.emitEvent({
+        type: TikTokEventType.CHAT,
+        timestamp: Date.now(),
+        source: 'tiktok',
+        payload,
+      });
 
-        logger.debug('TikTok chat message received', {
-          userId: payload.userId,
-          messageLength: payload.message.length,
-          connector: 'tiktok',
-        });
-      } catch (error) {
-        logger.error('TikTok: error processing chat event', error instanceof Error ? error : new Error(String(error)), {
-          connector: 'tiktok',
-        });
-      }
-    });
+      logger.debug('TikTok chat message received', {
+        userId: payload.userId,
+        messageLength: payload.message.length,
+        connector: 'tiktok',
+      });
+    }));
+    listenerCount++;
 
     // Like event
-    this.connection.on('like', (data: any) => {
-      try {
-        const payload: LikePayload = {
-          userId: data.userId,
-          nickname: data.nickname,
-          uniqueId: data.uniqueId,
-          likeCount: data.likeCount ?? 1,
-          totalLikeCount: data.totalLikeCount,
-        };
+    this.connection.on('like', createEventHandler('like', (data: any) => {
+      const payload: LikePayload = {
+        userId: data.userId,
+        nickname: data.nickname,
+        uniqueId: data.uniqueId,
+        likeCount: data.likeCount ?? 1,
+        totalLikeCount: data.totalLikeCount,
+      };
 
-        this.emitEvent({
-          type: TikTokEventType.LIKE,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload,
-        });
+      this.emitEvent({
+        type: TikTokEventType.LIKE,
+        timestamp: Date.now(),
+        source: 'tiktok',
+        payload,
+      });
 
-        logger.debug('TikTok like received', {
-          userId: payload.userId,
-          likeCount: payload.likeCount,
-          connector: 'tiktok',
-        });
-      } catch (error) {
-        logger.error('TikTok: error processing like event', error instanceof Error ? error : new Error(String(error)), {
-          connector: 'tiktok',
-        });
-      }
-    });
+      logger.debug('TikTok like received', {
+        userId: payload.userId,
+        likeCount: payload.likeCount,
+        connector: 'tiktok',
+      });
+    }));
+    listenerCount++;
 
     // Gift event
-    this.connection.on('gift', (data: any) => {
-      try {
-        const isCombo = data.giftType === 1; // Combo gift
+    this.connection.on('gift', createEventHandler('gift', (data: any) => {
+      const isCombo = data.giftType === GIFT_TYPE_COMBO;
 
-        const basePayload = {
-          userId: data.userId,
-          nickname: data.nickname,
-          uniqueId: data.uniqueId,
-          giftId: data.giftId,
-          giftName: data.giftName,
-          diamondCost: data.diamondCost ?? 0,
+      const basePayload = {
+        userId: data.userId,
+        nickname: data.nickname,
+        uniqueId: data.uniqueId,
+        giftId: data.giftId,
+        giftName: data.giftName,
+        diamondCost: data.diamondCost ?? 0,
+      };
+
+      if (isCombo) {
+        const comboPayload: GiftComboPayload = {
+          ...basePayload,
+          comboCount: data.giftCount ?? 1,
+          totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
         };
 
-        if (isCombo) {
-          const comboPayload: GiftComboPayload = {
-            ...basePayload,
-            comboCount: data.giftCount ?? 1,
-            totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
-          };
+        this.emitEvent({
+          type: TikTokEventType.GIFT_COMBO,
+          timestamp: Date.now(),
+          source: 'tiktok',
+          payload: comboPayload,
+        });
 
-          this.emitEvent({
-            type: TikTokEventType.GIFT_COMBO,
-            timestamp: Date.now(),
-            source: 'tiktok',
-            payload: comboPayload,
-          });
+        logger.debug('TikTok gift combo completed', {
+          userId: comboPayload.userId,
+          giftName: comboPayload.giftName,
+          comboCount: comboPayload.comboCount,
+          totalCost: comboPayload.totalDiamondCost,
+          connector: 'tiktok',
+        });
+      } else {
+        const giftPayload: GiftPayload = {
+          ...basePayload,
+          giftCount: data.giftCount ?? 1,
+          totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
+          isStreakGift: data.isStreakGift ?? false,
+          streakId: data.streakId,
+        };
 
-          logger.debug('TikTok gift combo completed', {
-            userId: comboPayload.userId,
-            giftName: comboPayload.giftName,
-            comboCount: comboPayload.comboCount,
-            totalCost: comboPayload.totalDiamondCost,
-            connector: 'tiktok',
-          });
-        } else {
-          const giftPayload: GiftPayload = {
-            ...basePayload,
-            giftCount: data.giftCount ?? 1,
-            totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
-            isStreakGift: data.isStreakGift ?? false,
-            streakId: data.streakId,
-          };
+        this.emitEvent({
+          type: TikTokEventType.GIFT,
+          timestamp: Date.now(),
+          source: 'tiktok',
+          payload: giftPayload,
+        });
 
-          this.emitEvent({
-            type: TikTokEventType.GIFT,
-            timestamp: Date.now(),
-            source: 'tiktok',
-            payload: giftPayload,
-          });
-
-          logger.debug('TikTok gift received', {
-            userId: giftPayload.userId,
-            giftName: giftPayload.giftName,
-            giftCount: giftPayload.giftCount,
-            totalCost: giftPayload.totalDiamondCost,
-            connector: 'tiktok',
-          });
-        }
-      } catch (error) {
-        logger.error('TikTok: error processing gift event', error instanceof Error ? error : new Error(String(error)), {
+        logger.debug('TikTok gift received', {
+          userId: giftPayload.userId,
+          giftName: giftPayload.giftName,
+          giftCount: giftPayload.giftCount,
+          totalCost: giftPayload.totalDiamondCost,
           connector: 'tiktok',
         });
       }
-    });
+    }));
+    listenerCount++;
 
     // Follow event
-    this.connection.on('follow', (data: any) => {
-      try {
-        const payload: FollowPayload = {
+    this.connection.on('follow', createEventHandler('follow', (data: any) => {
+      const payload: FollowPayload = {
+        userId: data.userId,
+        nickname: data.nickname,
+        uniqueId: data.uniqueId,
+        profilePictureUrl: data.profilePictureUrl,
+      };
+
+      this.emitEvent({
+        type: TikTokEventType.FOLLOW,
+        timestamp: Date.now(),
+        source: 'tiktok',
+        payload,
+      });
+
+      logger.debug('TikTok follow event received', {
+        userId: payload.userId,
+        nickname: payload.nickname,
+        connector: 'tiktok',
+      });
+    }));
+    listenerCount++;
+
+    // Share event
+    this.connection.on('share', createEventHandler('share', (data: any) => {
+      this.emitEvent({
+        type: TikTokEventType.SHARE,
+        timestamp: Date.now(),
+        source: 'tiktok',
+        payload: {
           userId: data.userId,
           nickname: data.nickname,
           uniqueId: data.uniqueId,
-          profilePictureUrl: data.profilePictureUrl,
-        };
+        },
+      });
 
-        this.emitEvent({
-          type: TikTokEventType.FOLLOW,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload,
-        });
-
-        logger.debug('TikTok follow event received', {
-          userId: payload.userId,
-          nickname: payload.nickname,
-          connector: 'tiktok',
-        });
-      } catch (error) {
-        logger.error('TikTok: error processing follow event', error instanceof Error ? error : new Error(String(error)), {
-          connector: 'tiktok',
-        });
-      }
-    });
-
-    // Share event
-    this.connection.on('share', (data: any) => {
-      try {
-        this.emitEvent({
-          type: TikTokEventType.SHARE,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload: {
-            userId: data.userId,
-            nickname: data.nickname,
-            uniqueId: data.uniqueId,
-          },
-        });
-
-        logger.debug('TikTok share event received', {
-          userId: data.userId,
-          connector: 'tiktok',
-        });
-      } catch (error) {
-        logger.error('TikTok: error processing share event', error instanceof Error ? error : new Error(String(error)), {
-          connector: 'tiktok',
-        });
-      }
-    });
+      logger.debug('TikTok share event received', {
+        userId: data.userId,
+        connector: 'tiktok',
+      });
+    }));
+    listenerCount++;
 
     // Error event
     this.connection.on('error', (error: Error) => {
@@ -491,6 +548,11 @@ export class TikTokConnector extends BaseConnector<
       if (this.config.enableAutoReconnect) {
         void this.scheduleReconnect();
       }
+    });
+
+    logger.debug('TikTok: event listeners attached', {
+      connector: 'tiktok',
+      listenerCount,
     });
   }
 

@@ -1,0 +1,41 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": 1,
+      "label": "Event handler errors bypass reconnection",
+      "severity": "high",
+      "description": "If an event handler throws during setupEventListeners(), the connection reports as CONNECTED but event capture is broken until a network-level reconnection occurs. Event-level errors should either prevent transition to CONNECTED or escalate to trigger reconnect.",
+      "location": "src/connectors/adapters/tiktok.ts:230-429"
+    },
+    {
+      "id": 2,
+      "label": "No user-leave event capture",
+      "severity": "high",
+      "description": "The adapter listens for 'member' (join) but not for leave/departure events. This asymmetry means joiners are logged but departures are silent, breaking analytics and rule engine logic that depend on presence tracking.",
+      "location": "src/connectors/adapters/tiktok.ts:16 (enum), 231+ (listeners)"
+    },
+    {
+      "id": 3,
+      "label": "Undocumented gift type discrimination",
+      "severity": "medium",
+      "description": "The logic `isCombo = data.giftType === 1` distinguishes between regular gifts and combos but this value is not documented and not in the type definitions. If the library changes this encoding, the code silently misclassifies gifts.",
+      "location": "src/connectors/adapters/tiktok.ts:355"
+    },
+    {
+      "id": 4,
+      "label": "Event-level error escalation path missing",
+      "severity": "medium",
+      "description": "Handler-level errors (in event normalization or emitEvent() calls) don't escalate to reconnect. If event normalization fails repeatedly, the connector reports healthy but isn't capturing events.",
+      "location": "src/connectors/adapters/tiktok.ts:230-429"
+    },
+    {
+      "id": 5,
+      "label": "Logger initialization race in disconnect()",
+      "severity": "low",
+      "description": "The disconnect() method guards against logger not being initialized (for cleanup during teardown), but the subsequent error log inside the catch block assumes logger is set. If getLogger() fails in the try block, the error handler will also throw.",
+      "location": "src/connectors/adapters/tiktok.ts:171-182"
+    }
+  ],
+  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.tiktok-review.md"
+}

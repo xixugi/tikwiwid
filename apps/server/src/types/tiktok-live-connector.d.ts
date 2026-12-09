@@ -62,6 +62,7 @@ declare module 'tiktok-live-connector' {
     uniqueId: string;
   }
 
+  // Alias the actual library class (WebcastPushConnection) with a friendly name
   export class TikTokLiveConnection extends EventEmitter {
     constructor(config: TikTokLiveConnectionConfig);
     connect(): Promise<void>;
@@ -90,4 +91,7 @@ declare module 'tiktok-live-connector' {
     off(event: string, listener: (...args: any[]) => void): this;
     removeAllListeners(event?: string): this;
   }
+
+  // Re-export the actual library exports
+  export const WebcastPushConnection: typeof TikTokLiveConnection;
 }
