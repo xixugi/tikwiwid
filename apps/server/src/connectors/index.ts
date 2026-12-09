@@ -12,7 +12,19 @@ export {
   type ReconnectStrategy,
 } from './base';
 
-// Adapters will be exported here as they are implemented
-// export { TikTokConnector } from './adapters/tiktok';
+// Adapters
+export {
+  TikTokConnector,
+  TikTokEventType,
+  type TikTokConnectorConfig,
+  type UserJoinPayload,
+  type ChatPayload,
+  type LikePayload,
+  type GiftPayload,
+  type GiftComboPayload,
+  type FollowPayload,
+} from './adapters/tiktok';
+
+// Future adapters
 // export { OBSConnector } from './adapters/obs';
 // export { YoutubeConnector } from './adapters/youtube';
