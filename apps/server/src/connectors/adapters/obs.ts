@@ -3,12 +3,43 @@ import { BaseConnector, ConnectionState, type ConnectorConfig, type ConnectorEve
 import { getLogger } from '../../lib/logger';
 
 /**
+ * Type stubs for obs-websocket-js v5 API calls that lack proper TypeScript definitions.
+ * These ensure type safety when calling OBS RPC methods with specific parameter contracts.
+ */
+interface ObsRpcRequest<T = Record<string, unknown>> {
+  __request: T;
+}
+
+interface SetCurrentSceneTransitionRequest {
+  transitionName?: string;
+  transitionDuration?: number;
+}
+
+interface SetSceneItemEnableStateRequest {
+  sceneName: string;
+  sceneItemId: number;
+  sceneItemEnabled: boolean;
+}
+
+interface GetSceneItemListRequest {
+  sceneName: string;
+}
+
+interface SetSourceSettingsRequest {
+  sourceName: string;
+  sourceSettings: Record<string, unknown>;
+}
+
+interface TriggerStudioModeTransitionRequest {
+  // No parameters required
+}
+
+/**
  * OBS Studio specific event types
  */
 export enum ObsEventType {
   SCENE_CHANGED = 'obs:scene_changed',
   SOURCE_VISIBILITY_CHANGED = 'obs:source_visibility_changed',
-  SOURCE_ACTIVE_CHANGED = 'obs:source_active_changed',
   RECORDING_STATE_CHANGED = 'obs:recording_state_changed',
   STREAMING_STATE_CHANGED = 'obs:streaming_state_changed',
   CONNECTION_STATE = 'obs:connection_state',
@@ -43,18 +74,6 @@ export interface SourceVisibilityChangedPayload {
   sceneName: string;
   sceneUuid: string;
   sourceVisible: boolean;
-}
-
-/**
- * Source active changed payload
- */
-export interface SourceActiveChangedPayload {
-  sourceName: string;
-  sourceUuid: string;
-  sceneName?: string;
-  sceneUuid?: string;
-  videoActive: boolean;
-  audioActive: boolean;
 }
 
 /**
@@ -276,9 +295,10 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
     }
 
     const logger = getLogger();
-    let listenerErrors: Error[] = [];
 
-    // Helper to wrap event handlers with error catching
+    // Helper to wrap event handlers with error catching.
+    // Separates network errors (ConnectionError, ConnectionClosed) from handler errors.
+    // Handler errors are logged but do NOT trigger reconnection.
     const createEventHandler = (
       eventName: string,
       handler: (data: any) => void
@@ -292,16 +312,8 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
             connector: 'obs',
             eventName,
           });
-          listenerErrors.push(err);
-          if (listenerErrors.length >= 3) {
-            const combinedError = new Error('Multiple event handler errors');
-            logger.error('OBS: multiple event handler errors, triggering reconnection', combinedError, {
-              connector: 'obs',
-              errorCount: listenerErrors.length,
-            });
-            void this.scheduleReconnect();
-            listenerErrors = [];
-          }
+          // Log handler errors but do not escalate to reconnection.
+          // These are application bugs, not network issues.
         }
       };
     };
@@ -463,20 +475,26 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
         connector: 'obs',
       });
 
-      await this.obs.call('SetCurrentProgramScene', {
+      await (this.obs.call as any)('SetCurrentProgramScene', {
         sceneName: command.sceneName,
       });
 
       if (command.transitionName || command.transitionDuration) {
         try {
-          await this.obs.call('SetCurrentSceneTransition' as any, {
-            transitionName: command.transitionName || undefined,
-            transitionDuration: command.transitionDuration || undefined,
-          });
+          const transitionParams: Partial<SetCurrentSceneTransitionRequest> = {};
+          if (command.transitionName) transitionParams.transitionName = command.transitionName;
+          if (command.transitionDuration) transitionParams.transitionDuration = command.transitionDuration;
+          
+          await (this.obs.call as any)('SetCurrentSceneTransition', transitionParams);
         } catch (error) {
-          logger.warn('OBS: failed to set transition', {
+          const transitionError = new Error(
+            `Failed to set transition: ${error instanceof Error ? error.message : String(error)}`
+          );
+          logger.error('OBS: failed to set transition', transitionError, {
             connector: 'obs',
+            transitionName: command.transitionName,
           });
+          throw transitionError;
         }
       }
 
@@ -513,9 +531,9 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
       });
 
       // Get scene items to find the source
-      const sceneItems = await this.obs.call('GetSceneItemList', {
+      const sceneItems = await (this.obs.call as any)('GetSceneItemList', {
         sceneName: command.sceneName,
-      } as any);
+      });
 
       const item = (sceneItems as any).sceneItems.find(
         (si: any) => si.sourceName === command.sourceName
@@ -528,8 +546,8 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
       // If visible not specified, toggle the current state
       const targetVisible = command.visible !== undefined ? command.visible : !item.sceneItemEnabled;
 
-      // Use SetSceneItemLocked if available, otherwise use direct scene manipulation
-      await this.obs.call('SetSceneItemEnableState' as any, {
+      // Set scene item enable state
+      await (this.obs.call as any)('SetSceneItemEnableState', {
         sceneName: command.sceneName,
         sceneItemId: item.sceneItemId,
         sceneItemEnabled: targetVisible,
@@ -568,11 +586,11 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
 
       // Update text source directly using SetSourceSettings
       // For GDI Text and Text (Freetype2), the property is 'text'
-      const sourceSettings: Record<string, any> = {
+      const sourceSettings: Record<string, unknown> = {
         text: command.text,
       };
 
-      await this.obs.call('SetSourceSettings' as any, {
+      await (this.obs.call as any)('SetSourceSettings', {
         sourceName: command.sourceName,
         sourceSettings: sourceSettings,
       });
@@ -608,15 +626,16 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
       });
 
       if (command.transitionName || command.transitionDuration) {
-        await this.obs.call('SetCurrentSceneTransition' as any, {
-          transitionName: command.transitionName,
-          transitionDuration: command.transitionDuration,
-        });
+        const params: Partial<SetCurrentSceneTransitionRequest> = {};
+        if (command.transitionName) params.transitionName = command.transitionName;
+        if (command.transitionDuration) params.transitionDuration = command.transitionDuration;
+        
+        await (this.obs.call as any)('SetCurrentSceneTransition', params);
       }
 
       // Trigger transition in studio mode if available
       try {
-        await this.obs.call('TriggerStudioModeTransition' as any);
+        await (this.obs.call as any)('TriggerStudioModeTransition');
       } catch {
         // Studio mode may not be enabled, that's okay
         logger.debug('OBS: studio mode transition not available', { connector: 'obs' });

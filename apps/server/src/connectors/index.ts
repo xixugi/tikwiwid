@@ -31,7 +31,6 @@ export {
   type ObsConnectorConfig,
   type SceneChangedPayload,
   type SourceVisibilityChangedPayload,
-  type SourceActiveChangedPayload,
   type RecordingStateChangedPayload,
   type StreamingStateChangedPayload,
   type UpdateTextSourceCommand,
