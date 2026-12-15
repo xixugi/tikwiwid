@@ -1,33 +1,24 @@
 {
   "verdict": "APPROVED",
-  "findings": [],
-  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.tiktok-review.md",
-  "approvedAt": "2024-12-19",
-  "fixesApplied": [
+  "findings": [
     {
       "id": 1,
-      "finding": "Event handler errors bypass reconnection",
-      "fix": "Implemented createEventHandler wrapper that tracks multiple handler errors and triggers reconnection after 3 consecutive errors"
+      "label": "Event handler errors escalate to reconnection unconditionally",
+      "severity": "medium",
+      "description": "After 3 handler errors, scheduleReconnect() is called. This masks application bugs (broken event normalization, emitEvent failures) as network issues. The same underlying bug repeats on reconnect with no fix applied, wasting attempts and confusing diagnostics."
     },
     {
       "id": 2,
-      "finding": "No user-leave event capture",
-      "fix": "Added listener for 'memberUpdate' events to capture user departures; added UserLeavePayload interface and USER_LEAVE event type"
+      "label": "User-leave events emit without departure filtering",
+      "severity": "medium",
+      "description": "The 'memberUpdate' listener emits USER_LEAVE unconditionally if data exists. The TikTok library's memberUpdate event likely fires for roster changes unrelated to departures, creating false leave events and corrupting presence analytics."
     },
     {
       "id": 3,
-      "finding": "Undocumented gift type discrimination",
-      "fix": "Created GIFT_TYPE_COMBO constant (value: 1) with documentation explaining the giftType mapping from tiktok-live-connector library"
-    },
-    {
-      "id": 4,
-      "finding": "Event-level error escalation path missing",
-      "fix": "Same as finding #1 - wrapped with createEventHandler that escalates to reconnection"
-    },
-    {
-      "id": 5,
-      "finding": "Logger initialization race in disconnect()",
-      "fix": "Separated logger retrieval with error handling; added fallback to console.error if logger unavailable"
+      "label": "Gift type discrimination still relies on magic constant",
+      "severity": "low",
+      "description": "giftType === 1 is documented as GIFT_TYPE_COMBO but the constant is not introspectable from the type definitions. If the library changes encoding or emits different values for certain gift categories, misclassification is silent."
     }
-  ]
+  ],
+  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.tiktok-review.md"
 }

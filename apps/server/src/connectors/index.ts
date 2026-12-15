@@ -39,5 +39,19 @@ export {
   type TriggerTransitionCommand,
 } from './adapters/obs';
 
+// Webhook adapters for donation services
+export {
+  WebhookAdapter,
+  SaweriaWebhookAdapter,
+  TrakteerWebhookAdapter,
+  SociabuzzWebhookAdapter,
+  type DonationPayload,
+  type WebhookValidationResult,
+} from './adapters/webhook';
+
+export { createSaweriaAdapter } from './adapters/saweria';
+export { createTrakteerAdapter } from './adapters/trakteer';
+export { createSociabuzzAdapter } from './adapters/sociabuzz';
+
 // Future adapters
 // export { YoutubeConnector } from './adapters/youtube';

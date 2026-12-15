@@ -22,6 +22,13 @@ import {
 // Import config manager
 import { initializeConfig, getConfig, getSafeConfigForLogging, validateConfigForStartup } from "./lib/config"
 
+// Import webhook handlers
+import {
+  handleSaweriaWebhook,
+  handleTrakteerWebhook,
+  handleSociabuzzWebhook,
+} from "./api/webhooks"
+
 // Initialize configuration
 const config = initializeConfig()
 
@@ -287,6 +294,34 @@ app.server.on("upgrade", (request, socket, head) => {
     })
     socket.destroy()
   }
+})
+
+// Webhook endpoints for donation services
+app.post("/webhooks/donations/saweria", async (request: any, reply: any) => {
+  await handleSaweriaWebhook(request, reply, config.SAWERIA_SECRET, {
+    publish: async (event: any) => {
+      insertEvent(event)
+      await eventBus.publish(event)
+    },
+  })
+})
+
+app.post("/webhooks/donations/trakteer", async (request: any, reply: any) => {
+  await handleTrakteerWebhook(request, reply, config.TRAKTEER_SECRET, {
+    publish: async (event: any) => {
+      insertEvent(event)
+      await eventBus.publish(event)
+    },
+  })
+})
+
+app.post("/webhooks/donations/sociabuzz", async (request: any, reply: any) => {
+  await handleSociabuzzWebhook(request, reply, config.SOCIABUZZ_SECRET, {
+    publish: async (event: any) => {
+      insertEvent(event)
+      await eventBus.publish(event)
+    },
+  })
 })
 
 // Startup logging

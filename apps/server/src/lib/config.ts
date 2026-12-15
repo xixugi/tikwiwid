@@ -34,6 +34,11 @@ const envSchema = z.object({
   OBS_WS_PORT: z.coerce.number().int().positive().max(65535).default(4455),
   OBS_WS_PASSWORD: z.string().optional(),
   
+  // Donation services
+  SAWERIA_SECRET: z.string().optional(),
+  TRAKTEER_SECRET: z.string().optional(),
+  SOCIABUZZ_SECRET: z.string().optional(),
+  
   // Rate limiting
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
