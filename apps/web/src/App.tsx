@@ -14,7 +14,13 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { AppEvent } from "@tikwiwid/shared"
-import { eventLabel, fetchEvents } from "@/lib/events"
+import {
+  appendEvent,
+  dashboardWebSocketUrl,
+  eventLabel,
+  fetchEvents,
+  parseEventPacket,
+} from "@/lib/events"
 
 const navigation = [
   { label: "Ringkasan", icon: LayoutDashboard, active: true },
@@ -33,23 +39,44 @@ const status = [
 
 export function App() {
   const [events, setEvents] = useState<AppEvent[]>([])
-  const [socketStatus, setSocketStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting")
+  const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading")
+  const [historyError, setHistoryError] = useState("")
+  const [historyRequest, setHistoryRequest] = useState(0)
+  const [socketStatus, setSocketStatus] = useState<"connecting" | "connected" | "reconnecting">(
+    "connecting",
+  )
 
   useEffect(() => {
-    fetchEvents().then(setEvents).catch(() => undefined)
+    const controller = new AbortController()
 
+    fetchEvents(50, controller.signal)
+      .then((initialEvents) => {
+        if (controller.signal.aborted) return
+        setEvents((current) =>
+          current.reduce((merged, event) => appendEvent(merged, event), initialEvents.slice(-50)),
+        )
+        setHistoryStatus("ready")
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setHistoryError(error instanceof Error ? error.message : "Riwayat event gagal dimuat")
+        setHistoryStatus("error")
+      })
+
+    return () => controller.abort()
+  }, [historyRequest])
+
+  useEffect(() => {
     let socket: WebSocket | undefined
     let reconnectTimer: number | undefined
     let stopped = false
 
     const connect = () => {
-      socket = new WebSocket("ws://127.0.0.1:3000/ws?channel=dashboard")
+      socket = new WebSocket(dashboardWebSocketUrl())
       socket.addEventListener("open", () => setSocketStatus("connected"))
       socket.addEventListener("message", (message) => {
-        const packet = JSON.parse(message.data as string) as { type: "event"; event: AppEvent }
-        if (packet.type === "event") {
-          setEvents((current) => [...current.slice(-49), packet.event])
-        }
+        const event = parseEventPacket(message.data)
+        if (event) setEvents((current) => appendEvent(current, event))
       })
       socket.addEventListener("close", () => {
         if (stopped) return
@@ -138,10 +165,39 @@ export function App() {
                 <h2>Event live</h2>
               </div>
               <span className={`live-badge ${socketStatus}`}>
-                {socketStatus === "connected" ? "Terhubung" : socketStatus === "reconnecting" ? "Menghubungkan..." : "Menunggu"}
+                {socketStatus === "connected"
+                  ? "Terhubung"
+                  : socketStatus === "reconnecting"
+                    ? "Menghubungkan kembali"
+                    : "Menghubungkan"}
               </span>
             </div>
-            {events.length === 0 ? (
+            {historyStatus === "loading" && events.length === 0 ? (
+              <div className="feed-state" role="status">
+                <div className="loading-spinner" />
+                <h3>Memuat riwayat event</h3>
+                <p>Mengambil event terakhir dari server.</p>
+              </div>
+            ) : historyStatus === "error" && events.length === 0 ? (
+              <div className="feed-state feed-state-error" role="alert">
+                <div className="empty-icon">
+                  <Radio size={22} />
+                </div>
+                <h3>Riwayat tidak tersedia</h3>
+                <p>{historyError}</p>
+                <button
+                  className="retry-button"
+                  type="button"
+                  onClick={() => {
+                    setHistoryStatus("loading")
+                    setHistoryError("")
+                    setHistoryRequest((value) => value + 1)
+                  }}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            ) : events.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-icon">
                   <Radio size={22} />
@@ -150,17 +206,29 @@ export function App() {
                 <p>Hubungkan TikTok atau kirim event uji lewat Simulator.</p>
               </div>
             ) : (
-              <div className="event-feed" aria-live="polite">
-                {events.toReversed().map((event) => (
-                  <article className="event-row" key={event.id}>
-                    <span className={`event-type event-type-${event.type}`}>{event.type}</span>
-                    <div>
-                      <strong>{event.user?.nickname ?? eventLabel(event)}</strong>
-                      {event.user ? <p>{eventLabel(event)}</p> : null}
-                    </div>
-                    <time>{new Date(event.timestamp).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
-                  </article>
-                ))}
+              <div>
+                {historyStatus === "error" ? (
+                  <p className="feed-notice" role="status">
+                    {historyError}. Event realtime tetap ditampilkan.
+                  </p>
+                ) : null}
+                <div className="event-feed" aria-live="polite">
+                  {events.toReversed().map((event) => (
+                    <article className="event-row" key={event.id}>
+                      <span className={`event-type event-type-${event.type}`}>{event.type}</span>
+                      <div>
+                        <strong>{event.user?.nickname ?? eventLabel(event)}</strong>
+                        {event.user ? <p>{eventLabel(event)}</p> : null}
+                      </div>
+                      <time dateTime={new Date(event.timestamp).toISOString()}>
+                        {new Date(event.timestamp).toLocaleTimeString("id-ID", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                    </article>
+                  ))}
+                </div>
               </div>
             )}
           </article>

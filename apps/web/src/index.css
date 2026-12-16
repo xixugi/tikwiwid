@@ -141,6 +141,11 @@ button {
   font: inherit;
 }
 
+button:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
+
 .dashboard-shell {
   min-height: 100vh;
   display: grid;
@@ -419,6 +424,67 @@ button {
   text-align: center;
 }
 
+.feed-state {
+  min-height: 330px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.feed-state h3 {
+  margin: 12px 0 5px;
+  font-size: 13px;
+}
+
+.feed-state p {
+  max-width: 300px;
+  margin: 0;
+  color: #71717a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.feed-state-error h3 {
+  color: #fecaca;
+}
+
+.loading-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgb(255 255 255 / 10%);
+  border-top-color: #a78bfa;
+  border-radius: 999px;
+  animation: spin 800ms linear infinite;
+}
+
+.retry-button {
+  min-height: 40px;
+  margin-top: 14px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 5%);
+  color: #e4e4e7;
+  cursor: pointer;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+.retry-button:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+.feed-notice {
+  margin: 14px 0 0;
+  border: 1px solid rgb(251 191 36 / 14%);
+  border-radius: 8px;
+  background: rgb(251 191 36 / 7%);
+  color: #fcd34d;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+
 .empty-icon {
   width: 46px;
   height: 46px;
@@ -478,6 +544,12 @@ button {
   color: #86efac;
 }
 
+.live-badge.reconnecting {
+  border-color: rgb(251 191 36 / 16%);
+  background: rgb(251 191 36 / 8%);
+  color: #fcd34d;
+}
+
 .event-feed {
   max-height: 330px;
   display: grid;
@@ -533,6 +605,18 @@ button {
 .event-type-gift { color: #fde68a; }
 .event-type-donation { color: #86efac; }
 .event-type-viewer_count { color: #d8b4fe; }
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner {
+    animation: none;
+  }
+}
 
 @media (max-width: 900px) {
   .dashboard-shell {
@@ -618,9 +702,15 @@ button {
   }
 
   .command-button {
-    width: 36px;
+    width: 44px;
+    height: 44px;
     justify-content: center;
     padding: 0;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .status-grid {
@@ -633,5 +723,17 @@ button {
 
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel {
+    padding: 15px;
+  }
+
+  .event-row {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+
+  .event-row time {
+    grid-column: 2;
   }
 }

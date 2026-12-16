@@ -15,6 +15,9 @@ bun dev
 - Server: `http://127.0.0.1:3000`
 - Health check: `http://127.0.0.1:3000/health`
 
+URL server yang dipakai dashboard dapat diubah dengan `VITE_API_BASE_URL`.
+Nilai default-nya adalah `http://127.0.0.1:3000`.
+
 ## Fase 1 — event realtime
 
 - Publish event:
@@ -37,3 +40,8 @@ Payload event chat contoh:
   "message": "Halo"
 }
 ```
+
+Setelah server dan dashboard berjalan, publish payload di atas dengan UUID baru.
+Event akan masuk ke riwayat SQLite dan tampil di Overview secara realtime. Jika
+WebSocket terputus, dashboard mencoba tersambung kembali dan tetap menampilkan
+event yang sudah dimuat.
