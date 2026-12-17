@@ -63,7 +63,7 @@ describe('ObsConnector', () => {
       expect(bufferedEvents).toHaveLength(1);
       expect(bufferedEvents[0].type).toBe(ObsEventType.SCENE_CHANGED);
       expect(eventSpy).toHaveBeenCalled();
-      done();
+      (done as any)?.();
     }, 50);
   });
 
@@ -124,7 +124,7 @@ describe('ObsConnector', () => {
       const bufferedEvents = connector.getBufferedEvents();
       expect(bufferedEvents).toHaveLength(eventTypes.length);
       expect(bufferedEvents.map((e) => e.type)).toEqual(eventTypes.map((e) => e.type));
-      done();
+      (done as any)?.();
     }, 50);
   });
 

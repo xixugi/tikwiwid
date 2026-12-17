@@ -32,6 +32,9 @@ import {
   handleSociabuzzWebhook,
 } from "./api/webhooks"
 
+// Import connector manager
+import { ConnectorManager } from "./connectors/manager"
+
 // Initialize configuration
 const config = initializeConfig()
 
@@ -54,6 +57,12 @@ if (!existingToken) setSetting("overlay_token", overlayToken)
 
 const eventBus = new TypedEventBus()
 const wsHub = new WsHub(() => getSetting("overlay_token"))
+
+// Initialize ConnectorManager
+const connectorManager = new ConnectorManager(eventBus, {
+  enableAutoReconnect: config.FEATURE_TIKTOK_CONNECTOR || config.FEATURE_OBS_INTEGRATION,
+  debugLogging: config.LOG_LEVEL === 'debug',
+})
 
 eventBus.subscribe(async (event) => {
   try {
@@ -204,6 +213,114 @@ app.get("/api/db/stats", async (request, reply) => {
   }
 })
 
+// Connector status endpoints
+// GET /api/connectors - List all connectors with status
+app.get("/api/connectors", async (request, reply) => {
+  try {
+    const status = connectorManager.getAggregatedStatus()
+    const connectorsList = connectorManager.getConnectorIds().map((id) => ({
+      id,
+      status: connectorManager.getConnectorStatus(id),
+    }))
+
+    logger.info("Connector status retrieved", {
+      totalConnectors: status.totalConnectors,
+      activeConnectors: status.activeConnectors,
+      requestId: (request as any).requestId,
+    })
+
+    return {
+      connectors: connectorsList,
+      aggregated: {
+        totalConnectors: status.totalConnectors,
+        activeConnectors: status.activeConnectors,
+        totalEventsEmitted: status.eventMetrics.totalEventsEmitted,
+        lastEventTimestamp: status.eventMetrics.lastEventTimestamp,
+        uptime: status.uptime,
+      },
+    }
+  } catch (error) {
+    logger.error("Failed to get connector status", error as Error, {
+      requestId: (request as any).requestId,
+    })
+    const internalError = new InternalError("Gagal mengambil status connector")
+    return reply.code(500).send(internalError.toJSON())
+  }
+})
+
+// GET /api/connectors/:type/status - Get specific connector status
+app.get("/api/connectors/:type/status", async (request, reply) => {
+  try {
+    const { type } = request.params as { type: string }
+
+    const status = connectorManager.getConnectorStatus(type)
+    if (!status) {
+      logger.warn("Connector not found", {
+        connectorType: type,
+        requestId: (request as any).requestId,
+      })
+      return reply.code(404).send({
+        error: "Connector not found",
+        type,
+      })
+    }
+
+    logger.info("Connector status retrieved", {
+      connectorType: type,
+      connectionState: status.connectionState,
+      requestId: (request as any).requestId,
+    })
+
+    return {
+      type,
+      status,
+    }
+  } catch (error) {
+    logger.error("Failed to get connector status", error as Error, {
+      requestId: (request as any).requestId,
+    })
+    const internalError = new InternalError("Gagal mengambil status connector")
+    return reply.code(500).send(internalError.toJSON())
+  }
+})
+
+// POST /api/connectors/:type/reconnect - Manual reconnect trigger
+app.post("/api/connectors/:type/reconnect", async (request, reply) => {
+  try {
+    const { type } = request.params as { type: string }
+
+    if (!connectorManager.hasConnector(type)) {
+      logger.warn("Connector not found for reconnect", {
+        connectorType: type,
+        requestId: (request as any).requestId,
+      })
+      return reply.code(404).send({
+        error: "Connector not found",
+        type,
+      })
+    }
+
+    logger.info("Reconnect triggered for connector", {
+      connectorType: type,
+      requestId: (request as any).requestId,
+    })
+
+    await connectorManager.reconnect(type)
+
+    return {
+      message: `Connector ${type} reconnected successfully`,
+      type,
+      status: connectorManager.getConnectorStatus(type),
+    }
+  } catch (error) {
+    logger.error("Failed to reconnect connector", error as Error, {
+      requestId: (request as any).requestId,
+    })
+    const internalError = new InternalError("Gagal melakukan reconnect connector")
+    return reply.code(500).send(internalError.toJSON())
+  }
+})
+
 // Helper functions untuk health check
 async function checkDatabaseHealthLocal() {
   // Note: menggunakan checkDatabaseHealth() dari migrate.ts via import
@@ -344,8 +461,11 @@ app.ready((err) => {
 // Graceful shutdown handling
 const signals = ['SIGINT', 'SIGTERM', 'SIGQUIT']
 signals.forEach((signal) => {
-  process.on(signal, () => {
+  process.on(signal, async () => {
     logger.logShutdown(signal)
+    
+    // Shutdown connectors first
+    await connectorManager.shutdown()
     
     app.close(() => {
       logger.info("Server berhasil di-shutdown")

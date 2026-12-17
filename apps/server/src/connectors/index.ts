@@ -12,6 +12,13 @@ export {
   type ReconnectStrategy,
 } from './base';
 
+// Manager
+export {
+  ConnectorManager,
+  type ConnectorManagerConfig,
+  type AggregatedConnectorStatus,
+} from './manager';
+
 // Adapters
 export {
   TikTokConnector,

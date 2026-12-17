@@ -3,7 +3,7 @@
  * Verifies signature validation, payload parsing, and idempotency
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createHmac } from 'node:crypto';
 

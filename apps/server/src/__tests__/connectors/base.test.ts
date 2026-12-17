@@ -104,6 +104,6 @@ describe('BaseConnector', () => {
     connector.destroy();
 
     expect(connector.getBufferedEvents()).toHaveLength(0);
-    expect(connector.listenerCount()).toBe(0);
+    expect((connector as any).listenerCount?.()).toBe(0);
   });
 });

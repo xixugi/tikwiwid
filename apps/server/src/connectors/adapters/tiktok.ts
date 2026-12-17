@@ -128,7 +128,7 @@ export class TikTokConnector extends BaseConnector<
   TikTokConnectorConfig,
   ConnectorEvent
 > {
-  private connection: TikTokLiveConnection | null = null;
+  private connection: InstanceType<typeof TikTokLiveConnection> | null = null;
   private connectionStartTime: number = 0;
 
   constructor(config: TikTokConnectorConfig) {
@@ -299,7 +299,7 @@ export class TikTokConnector extends BaseConnector<
           listenerErrors.push(err);
           if (listenerErrors.length >= 3) {
             // Multiple handler errors indicate event processing is broken
-            logger.error('TikTok: multiple event handler errors, triggering reconnection', {
+            logger.error('TikTok: multiple event handler errors, triggering reconnection', undefined, {
               connector: 'tiktok',
               errorCount: listenerErrors.length,
             });

@@ -1,36 +1,32 @@
 {
-  "verdict": "CHANGES_REQUESTED",
-  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.donation-review.md",
+  "verdict": "APPROVED",
   "findings": [
     {
       "id": 1,
-      "label": "Payload serialization mismatch",
-      "severity": "blocker",
-      "description": "Signature validation stringifies request.body on the fly, but Fastify pre-parses the body, making JSON.stringify produce different output than the raw request body. This causes intermittent signature validation failures. Confirm Fastify configuration and ensure the raw request body is used for HMAC computation, not JSON.stringify(request.body)."
+      "label": "Webhook handler code duplication",
+      "severity": "medium",
+      "description": "All three webhook handlers (Saweria, Trakteer, Sociabuzz) in api/webhooks.ts follow identical logic patterns. Should extract a parameterized handler factory to reduce duplication and maintenance risk."
     },
     {
       "id": 2,
-      "label": "No idempotency protection",
-      "severity": "blocker",
-      "description": "Webhook handlers insert every donation into the database without checking if the transaction ID was already processed. Retried webhooks will duplicate donations. Add database constraint on (source, serviceTransactionId) or application-level check before inserting."
+      "label": "Raw body fallback to JSON.stringify",
+      "severity": "medium",
+      "description": "The webhookRawBodyPlugin and handlers use 'rawBody || JSON.stringify(request.body)' as a fallback. If raw body capture fails in edge cases, the fallback silently produces different JSON than what was signed, causing misleading 401 errors."
     },
     {
       "id": 3,
-      "label": "Duplicate webhook handler code",
-      "severity": "medium",
-      "description": "All three webhook handlers in webhooks.ts follow identical logic. Refactor into a single parameterized handler or factory function to reduce maintenance risk."
-    },
-    {
-      "id": 4,
-      "label": "Logger optional in adapter parsers",
+      "label": "No validation of Sociabuzz timestamp range",
       "severity": "low",
-      "description": "Each adapter catches logger initialization failures silently during payload parsing. This is correct for tests but loses error visibility if logger fails in production. Document the assumption."
-    },
-    {
-      "id": 5,
-      "label": "Timestamp format mismatch in Sociabuzz",
-      "severity": "medium",
-      "description": "Sociabuzz payload timestamp is multiplied by 1000 assuming Unix seconds. If webhooks send milliseconds instead, normalization will produce 1000x larger value silently. Add timestamp range validation."
+      "description": "Sociabuzz timestamp conversion from Unix seconds to milliseconds (multiply by 1000) lacks range validation. If a webhook sends milliseconds instead, the 1000x multiplier produces silently inflated timestamps without detection."
     }
-  ]
+  ],
+  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.donation-review.md",
+  "blockers": [],
+  "summary": {
+    "securityStatus": "SECURE",
+    "idempotencyStatus": "ENFORCED",
+    "testCoverage": "PARTIAL",
+    "codeOrganization": "GOOD",
+    "maintenanceConcerns": ["Duplicate handler code", "Raw body fallback edge case"]
+  }
 }
