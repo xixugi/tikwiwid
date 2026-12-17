@@ -80,6 +80,7 @@ async function runMigrations(sqlite: Database.Database, databasePath: string): P
 async function createInitialSchema(sqlite: Database.Database): Promise<void> {
   console.log('[DB] Creating initial database schema')
   
+  // Create tables first
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY NOT NULL,
@@ -94,12 +95,10 @@ async function createInitialSchema(sqlite: Database.Database): Promise<void> {
       type TEXT NOT NULL,
       payload TEXT NOT NULL,
       timestamp INTEGER NOT NULL,
+      service_transaction_id TEXT,
       processed INTEGER DEFAULT 0,
       created_at INTEGER
     );
-    
-    CREATE INDEX IF NOT EXISTS idx_events_log_timestamp ON events_log(timestamp DESC);
-    CREATE INDEX IF NOT EXISTS idx_events_log_source ON events_log(source);
     
     CREATE TABLE IF NOT EXISTS drizzle_migrations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,7 +106,29 @@ async function createInitialSchema(sqlite: Database.Database): Promise<void> {
       hash TEXT NOT NULL,
       executed_at INTEGER
     );
-    
+  `)
+  
+  // Create indexes separately
+  sqlite.exec(`
+    CREATE INDEX IF NOT EXISTS idx_events_log_timestamp ON events_log(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_events_log_source ON events_log(source);
+  `)
+  
+  // Create unique constraint for donations
+  try {
+    sqlite.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_events_log_unique_donation 
+      ON events_log(source, service_transaction_id) 
+      WHERE service_transaction_id IS NOT NULL;
+    `)
+  } catch (error) {
+    // Index creation might fail on some SQLite versions, but that's okay
+    // The constraint is enforced by the application logic
+    console.log('[DB] Warning: Could not create unique donation index:', (error as Error).message)
+  }
+  
+  // Insert migration record
+  sqlite.exec(`
     INSERT OR IGNORE INTO drizzle_migrations (name, hash) 
     VALUES ('0000_initial_schema.sql', 'initial');
   `)

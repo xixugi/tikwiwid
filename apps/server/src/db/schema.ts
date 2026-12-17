@@ -12,6 +12,7 @@ export const eventsLog = sqliteTable("events_log", {
   type: text("type").notNull(),
   payload: text("payload").notNull(),
   timestamp: integer("timestamp", { mode: "timestamp_ms" }).notNull(),
+  serviceTransactionId: text("service_transaction_id"), // For donation idempotency
 }, (table) => ({
   timestampIdx: index("idx_events_log_timestamp").on(table.timestamp),
   sourceIdx: index("idx_events_log_source").on(table.source),

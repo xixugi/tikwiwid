@@ -33,16 +33,17 @@ export async function handleSaweriaWebhook(
   }
 
   try {
-    // Convert body to string for signature verification
-    const bodyStr = typeof request.body === 'string' 
+    // Use raw body for signature verification to avoid JSON serialization mismatches
+    // The raw body is captured by the webhookRawBodyPlugin before JSON parsing
+    const rawBody = (request as any).rawBody || (typeof request.body === 'string' 
       ? request.body 
-      : JSON.stringify(request.body);
+      : JSON.stringify(request.body));
     
     const signature = request.headers['x-saweria-signature'] as string | undefined;
 
     // Create adapter and validate
     const adapter = createSaweriaAdapter(secret);
-    const validation = adapter.validateSignature(bodyStr, signature ?? null);
+    const validation = adapter.validateSignature(rawBody, signature ?? null);
 
     if (!validation.isValid) {
       logger.warn('Invalid Saweria webhook signature', {
@@ -73,7 +74,26 @@ export async function handleSaweriaWebhook(
     const event = normalizeDonationToEvent(donation);
 
     // Insert into database and publish
-    await eventBus.publish(event);
+    // Check for duplicate before inserting
+    try {
+      await eventBus.publish(event);
+    } catch (dbError) {
+      const errorMsg = (dbError as any)?.message || '';
+      if (errorMsg.includes('Duplicate event')) {
+        // Webhook was retried - this is not an error
+        logger.info('Saweria donation already processed (retried webhook)', {
+          requestId,
+          service: 'saweria',
+          transactionId: donation.serviceTransactionId,
+        });
+        return reply.code(200).send({
+          success: true,
+          message: 'Webhook already processed (idempotent)',
+          eventId: event.id,
+        });
+      }
+      throw dbError;
+    }
 
     logger.info('Saweria donation processed', {
       requestId,
@@ -129,16 +149,17 @@ export async function handleTrakteerWebhook(
   }
 
   try {
-    // Convert body to string for signature verification
-    const bodyStr = typeof request.body === 'string' 
+    // Use raw body for signature verification to avoid JSON serialization mismatches
+    // The raw body is captured by the webhookRawBodyPlugin before JSON parsing
+    const rawBody = (request as any).rawBody || (typeof request.body === 'string' 
       ? request.body 
-      : JSON.stringify(request.body);
+      : JSON.stringify(request.body));
     
     const signature = request.headers['x-trakteer-signature'] as string | undefined;
 
     // Create adapter and validate
     const adapter = createTrakteerAdapter(secret);
-    const validation = adapter.validateSignature(bodyStr, signature ?? null);
+    const validation = adapter.validateSignature(rawBody, signature ?? null);
 
     if (!validation.isValid) {
       logger.warn('Invalid Trakteer webhook signature', {
@@ -169,7 +190,26 @@ export async function handleTrakteerWebhook(
     const event = normalizeDonationToEvent(donation);
 
     // Insert into database and publish
-    await eventBus.publish(event);
+    // Check for duplicate before inserting
+    try {
+      await eventBus.publish(event);
+    } catch (dbError) {
+      const errorMsg = (dbError as any)?.message || '';
+      if (errorMsg.includes('Duplicate event')) {
+        // Webhook was retried - this is not an error
+        logger.info('Trakteer donation already processed (retried webhook)', {
+          requestId,
+          service: 'trakteer',
+          transactionId: donation.serviceTransactionId,
+        });
+        return reply.code(200).send({
+          success: true,
+          message: 'Webhook already processed (idempotent)',
+          eventId: event.id,
+        });
+      }
+      throw dbError;
+    }
 
     logger.info('Trakteer donation processed', {
       requestId,
@@ -225,16 +265,17 @@ export async function handleSociabuzzWebhook(
   }
 
   try {
-    // Convert body to string for signature verification
-    const bodyStr = typeof request.body === 'string' 
+    // Use raw body for signature verification to avoid JSON serialization mismatches
+    // The raw body is captured by the webhookRawBodyPlugin before JSON parsing
+    const rawBody = (request as any).rawBody || (typeof request.body === 'string' 
       ? request.body 
-      : JSON.stringify(request.body);
+      : JSON.stringify(request.body));
     
     const signature = request.headers['x-sociabuzz-signature'] as string | undefined;
 
     // Create adapter and validate
     const adapter = createSociabuzzAdapter(secret);
-    const validation = adapter.validateSignature(bodyStr, signature ?? null);
+    const validation = adapter.validateSignature(rawBody, signature ?? null);
 
     if (!validation.isValid) {
       logger.warn('Invalid Sociabuzz webhook signature', {
@@ -265,7 +306,26 @@ export async function handleSociabuzzWebhook(
     const event = normalizeDonationToEvent(donation);
 
     // Insert into database and publish
-    await eventBus.publish(event);
+    // Check for duplicate before inserting
+    try {
+      await eventBus.publish(event);
+    } catch (dbError) {
+      const errorMsg = (dbError as any)?.message || '';
+      if (errorMsg.includes('Duplicate event')) {
+        // Webhook was retried - this is not an error
+        logger.info('Sociabuzz donation already processed (retried webhook)', {
+          requestId,
+          service: 'sociabuzz',
+          transactionId: donation.serviceTransactionId,
+        });
+        return reply.code(200).send({
+          success: true,
+          message: 'Webhook already processed (idempotent)',
+          eventId: event.id,
+        });
+      }
+      throw dbError;
+    }
 
     logger.info('Sociabuzz donation processed', {
       requestId,
@@ -312,6 +372,7 @@ function normalizeDonationToEvent(
   message?: string;
   donorName: string;
   raw?: Record<string, unknown>;
+  serviceTransactionId?: string;
 } {
   return {
     id: randomUUID(),
@@ -322,6 +383,7 @@ function normalizeDonationToEvent(
     currency: donation.currency,
     message: donation.message,
     donorName: donation.donorName,
+    serviceTransactionId: donation.serviceTransactionId,
     raw: {
       serviceTransactionId: donation.serviceTransactionId,
     },

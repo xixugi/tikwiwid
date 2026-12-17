@@ -1,88 +1,36 @@
 {
-  "verdict": "APPROVED",
-  "timestamp": "2024-01-15",
-  "implementation": {
-    "status": "Complete",
-    "files_created": 7,
-    "lines_of_code": 850,
-    "tests_passing": 13
-  },
-  "components": {
-    "adapters": {
-      "webhook_base": "WebhookAdapter abstract class with generic pattern",
-      "saweria": "SaweriaWebhookAdapter with HMAC-SHA256 validation",
-      "trakteer": "TrakteerWebhookAdapter with HMAC-SHA256 validation",
-      "sociabuzz": "SociabuzzWebhookAdapter with HMAC-SHA256 validation"
+  "verdict": "CHANGES_REQUESTED",
+  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.donation-review.md",
+  "findings": [
+    {
+      "id": 1,
+      "label": "Payload serialization mismatch",
+      "severity": "blocker",
+      "description": "Signature validation stringifies request.body on the fly, but Fastify pre-parses the body, making JSON.stringify produce different output than the raw request body. This causes intermittent signature validation failures. Confirm Fastify configuration and ensure the raw request body is used for HMAC computation, not JSON.stringify(request.body)."
     },
-    "api_handlers": {
-      "saweria_webhook": "POST /webhooks/donations/saweria",
-      "trakteer_webhook": "POST /webhooks/donations/trakteer",
-      "sociabuzz_webhook": "POST /webhooks/donations/sociabuzz"
+    {
+      "id": 2,
+      "label": "No idempotency protection",
+      "severity": "blocker",
+      "description": "Webhook handlers insert every donation into the database without checking if the transaction ID was already processed. Retried webhooks will duplicate donations. Add database constraint on (source, serviceTransactionId) or application-level check before inserting."
     },
-    "testing": {
-      "signature_validation": "PASS - 3 scenarios",
-      "payload_parsing": "PASS - 7 scenarios",
-      "normalization": "PASS - 2 scenarios",
-      "total_tests": 13,
-      "pass_rate": "100%"
+    {
+      "id": 3,
+      "label": "Duplicate webhook handler code",
+      "severity": "medium",
+      "description": "All three webhook handlers in webhooks.ts follow identical logic. Refactor into a single parameterized handler or factory function to reduce maintenance risk."
+    },
+    {
+      "id": 4,
+      "label": "Logger optional in adapter parsers",
+      "severity": "low",
+      "description": "Each adapter catches logger initialization failures silently during payload parsing. This is correct for tests but loses error visibility if logger fails in production. Document the assumption."
+    },
+    {
+      "id": 5,
+      "label": "Timestamp format mismatch in Sociabuzz",
+      "severity": "medium",
+      "description": "Sociabuzz payload timestamp is multiplied by 1000 assuming Unix seconds. If webhooks send milliseconds instead, normalization will produce 1000x larger value silently. Add timestamp range validation."
     }
-  },
-  "security_review": [
-    {
-      "aspect": "Signature validation",
-      "implementation": "HMAC-SHA256 with timing-safe comparison",
-      "status": "SECURE",
-      "details": "Uses crypto.timingSafeEqual to prevent timing attacks"
-    },
-    {
-      "aspect": "Secret management",
-      "implementation": "Environment variables via config",
-      "status": "SECURE",
-      "details": "Secrets not logged or exposed in responses"
-    },
-    {
-      "aspect": "Input validation",
-      "implementation": "Zod schema validation",
-      "status": "SECURE",
-      "details": "All fields validated before normalization"
-    },
-    {
-      "aspect": "Error handling",
-      "implementation": "Detailed logging without sensitive data exposure",
-      "status": "SECURE",
-      "details": "Generic error messages in API responses"
-    }
-  ],
-  "normalization": {
-    "donor_name": "Extracted from service-specific field",
-    "amount": "Preserved from webhook",
-    "currency": "Normalized to IDR for all services",
-    "message": "Optional, extracted from service-specific field",
-    "timestamp": "Converted to milliseconds",
-    "service_id": "Preserved for audit trail"
-  },
-  "api_integration": {
-    "event_bus": "Connected to main event bus",
-    "database": "Events persisted via insertEvent",
-    "headers": "X-{Service}-Signature validation",
-    "response_codes": "Standard HTTP status codes (200, 400, 401, 503, 500)"
-  },
-  "quality_metrics": {
-    "typescript": "No type errors in new code",
-    "build": "Successfully bundles (679 modules)",
-    "tests": "13/13 passing",
-    "coverage": "Signature validation, parsing, normalization covered",
-    "error_scenarios": "All error paths tested and logged"
-  },
-  "configuration": {
-    "environment_variables": [
-      "SAWERIA_SECRET",
-      "TRAKTEER_SECRET",
-      "SOCIABUZZ_SECRET"
-    ],
-    "feature_flag": "FEATURE_DONATIONS (optional)",
-    "default_behavior": "Graceful degradation if secrets not set"
-  },
-  "findings": [],
-  "reviewDoc": "/Users/centrophone/Desktop/tikwiwid/apps/server/src/connectors/.donation-webhooks.md"
+  ]
 }

@@ -19,6 +19,9 @@ import {
   requestIdPlugin
 } from "./lib"
 
+// Import raw body plugin for webhook signature verification
+import { webhookRawBodyPlugin } from "./lib/raw-body"
+
 // Import config manager
 import { initializeConfig, getConfig, getSafeConfigForLogging, validateConfigForStartup } from "./lib/config"
 
@@ -102,6 +105,9 @@ await app.register(fastifyCors, {
   origin: config.corsOrigins,
   credentials: true,
 })
+
+// Register webhook raw body plugin for signature verification
+await app.register(webhookRawBodyPlugin)
 
 // Register request ID plugin
 await app.register(requestIdPlugin)
