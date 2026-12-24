@@ -24,4 +24,34 @@ describe("appEventSchema", () => {
     })
     expect(result.success).toBe(false)
   })
+
+  it.each([
+    ["like", { count: 3 }],
+    ["follow", {}],
+    ["share", {}],
+    ["join", {}],
+    ["stream_status", { status: "ended" }],
+  ] as const)("menerima event %s valid", (type, fields) => {
+    const result = appEventSchema.safeParse({
+      id: randomUUID(),
+      source: "simulator",
+      type,
+      timestamp: 1700000000000,
+      ...fields,
+    })
+
+    expect(result.success).toBe(true)
+  })
+
+  it("menolak status stream yang tidak dikenal", () => {
+    const result = appEventSchema.safeParse({
+      id: randomUUID(),
+      source: "simulator",
+      type: "stream_status",
+      timestamp: 1700000000000,
+      status: "offline",
+    })
+
+    expect(result.success).toBe(false)
+  })
 })

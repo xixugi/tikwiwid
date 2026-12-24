@@ -67,5 +67,10 @@ export function eventLabel(event: AppEvent): string {
   if (event.type === "chat") return event.message
   if (event.type === "gift") return `${event.gift.name} ×${event.count}`
   if (event.type === "donation") return `${event.donorName} — Rp${event.amount.toLocaleString("id-ID")}`
-  return `${event.count.toLocaleString("id-ID")} penonton`
+  if (event.type === "viewer_count") return `${event.count.toLocaleString("id-ID")} penonton`
+  if (event.type === "like") return `${event.count.toLocaleString("id-ID")} like`
+  if (event.type === "follow") return "Mengikuti live"
+  if (event.type === "share") return "Membagikan live"
+  if (event.type === "join") return "Bergabung ke live"
+  return event.status === "live" ? "Live dimulai" : "Live berakhir"
 }

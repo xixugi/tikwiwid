@@ -28,14 +28,15 @@ sqlite.exec(`
 
 export const db = drizzle(sqlite)
 
-export function insertEvent(event: AppEvent): void {
-  db.insert(eventsLog).values({
+export function insertEvent(event: AppEvent): boolean {
+  const result = db.insert(eventsLog).values({
     id: event.id,
     source: event.source,
     type: event.type,
     payload: JSON.stringify(event),
     timestamp: event.timestamp,
-  }).run()
+  }).onConflictDoNothing().run()
+  return result.changes > 0
 }
 
 export function listEvents(limit = 50): AppEvent[] {

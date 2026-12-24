@@ -14,6 +14,8 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { AppEvent } from "@tikwiwid/shared"
+import { ConnectionsPage } from "@/features/connections/ConnectionsPage"
+import { SimulatorPage } from "@/features/simulator/SimulatorPage"
 import {
   appendEvent,
   dashboardWebSocketUrl,
@@ -22,13 +24,15 @@ import {
   parseEventPacket,
 } from "@/lib/events"
 
-const navigation = [
-  { label: "Ringkasan", icon: LayoutDashboard, active: true },
-  { label: "Koneksi", icon: Link2 },
-  { label: "Aturan", icon: WandSparkles },
-  { label: "Widget", icon: Box },
-  { label: "Soundboard", icon: Volume2 },
-  { label: "Simulator", icon: Gamepad2 },
+type AppPage = "overview" | "connections" | "simulator"
+
+const navigation: Array<{ label: string; icon: typeof LayoutDashboard; page: AppPage | null }> = [
+  { label: "Ringkasan", icon: LayoutDashboard, page: "overview" },
+  { label: "Koneksi", icon: Link2, page: "connections" },
+  { label: "Aturan", icon: WandSparkles, page: null },
+  { label: "Widget", icon: Box, page: null },
+  { label: "Soundboard", icon: Volume2, page: null },
+  { label: "Simulator", icon: Gamepad2, page: "simulator" },
 ]
 
 const status = [
@@ -38,6 +42,7 @@ const status = [
 ] as const
 
 export function App() {
+  const [activePage, setActivePage] = useState<AppPage>("overview")
   const [events, setEvents] = useState<AppEvent[]>([])
   const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading")
   const [historyError, setHistoryError] = useState("")
@@ -107,12 +112,17 @@ export function App() {
         </div>
 
         <nav className="nav-list" aria-label="Navigasi utama">
-          {navigation.map(({ label, icon: Icon, active }) => (
+          {navigation.map(({ label, icon: Icon, page }) => (
             <button
-              className={`nav-item${active ? " nav-item-active" : ""}`}
+              className={`nav-item${page === activePage ? " nav-item-active" : ""}`}
               type="button"
               key={label}
-              aria-current={active ? "page" : undefined}
+              aria-current={page === activePage ? "page" : undefined}
+              aria-disabled={page === null}
+              disabled={page === null}
+              onClick={() => {
+                if (page) setActivePage(page)
+              }}
             >
               <Icon size={17} />
               <span>{label}</span>
@@ -130,7 +140,13 @@ export function App() {
         <header className="topbar">
           <div>
             <p className="eyebrow">Dashboard</p>
-            <h1>Ringkasan live</h1>
+            <h1>
+              {activePage === "overview"
+                ? "Ringkasan live"
+                : activePage === "connections"
+                  ? "Koneksi"
+                  : "Simulator"}
+            </h1>
           </div>
           <div className="topbar-actions">
             <button className="command-button" type="button">
@@ -157,7 +173,9 @@ export function App() {
           ))}
         </section>
 
-        <section className="overview-grid">
+        {activePage === "connections" ? <ConnectionsPage /> : null}
+        {activePage === "simulator" ? <SimulatorPage /> : null}
+        {activePage === "overview" ? <section className="overview-grid">
           <article className="panel live-panel">
             <div className="panel-heading">
               <div>
@@ -260,7 +278,7 @@ export function App() {
               </div>
             </div>
           </article>
-        </section>
+        </section> : null}
       </main>
     </div>
   )

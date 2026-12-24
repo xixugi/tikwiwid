@@ -236,6 +236,11 @@ button:focus-visible {
   color: #f4f4f5;
 }
 
+.nav-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
 .nav-item-active {
   background: rgb(139 92 246 / 13%) !important;
   color: #ddd6fe;
@@ -405,6 +410,286 @@ button:focus-visible {
 .panel-heading h2 {
   color: #f4f4f5;
   font-size: 15px;
+}
+
+.page-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.connection-panel {
+  max-width: 900px;
+  min-height: 0;
+}
+
+.connection-state {
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 3%);
+  color: #a1a1aa;
+  padding: 5px 8px;
+  font-size: 10px;
+}
+
+.connection-state.connected {
+  border-color: rgb(74 222 128 / 16%);
+  background: rgb(74 222 128 / 8%);
+  color: #86efac;
+}
+
+.connection-state.connecting,
+.connection-state.reconnecting {
+  border-color: rgb(251 191 36 / 16%);
+  background: rgb(251 191 36 / 8%);
+  color: #fcd34d;
+}
+
+.connection-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+  padding: 20px 0;
+  border-block: 1px solid rgb(255 255 255 / 6%);
+}
+
+.connection-logo {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 4%);
+  color: #ddd6fe;
+}
+
+.connection-identity h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+
+.connection-identity p {
+  margin: 0;
+  color: #71717a;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.connection-form {
+  margin-top: 20px;
+}
+
+.connection-form label,
+.simulator-field label {
+  display: block;
+  margin-bottom: 7px;
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.input-action-row {
+  display: flex;
+  gap: 8px;
+}
+
+.prefixed-input {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 8px;
+  background: #111114;
+}
+
+.prefixed-input:focus-within {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgb(139 92 246 / 10%);
+}
+
+.prefixed-input span {
+  color: #71717a;
+  padding-left: 12px;
+  font-size: 13px;
+}
+
+.prefixed-input input,
+.simulator-field input,
+.simulator-field textarea,
+.simulator-field select {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f4f4f5;
+  font: inherit;
+}
+
+.prefixed-input input {
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px 0 4px;
+  font-size: 13px;
+}
+
+.primary-button,
+.secondary-button,
+.ghost-button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.primary-button {
+  border: 1px solid #7c3aed;
+  background: #7c3aed;
+  color: white;
+}
+
+.secondary-button,
+.ghost-button {
+  border: 1px solid rgb(255 255 255 / 9%);
+  background: rgb(255 255 255 / 3%);
+  color: #d4d4d8;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #8b5cf6;
+}
+
+.secondary-button:hover:not(:disabled),
+.ghost-button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 7%);
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.ghost-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ghost-button {
+  margin-top: 20px;
+}
+
+.inline-error {
+  margin: 14px 0 0;
+  border: 1px solid rgb(248 113 113 / 16%);
+  border-radius: 8px;
+  background: rgb(248 113 113 / 7%);
+  color: #fca5a5;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.connection-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.connection-meta div {
+  border: 1px solid rgb(255 255 255 / 6%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 2%);
+  padding: 11px;
+}
+
+.connection-meta span,
+.connection-meta strong {
+  display: block;
+}
+
+.connection-meta span {
+  color: #71717a;
+  font-size: 10px;
+}
+
+.connection-meta strong {
+  margin-top: 4px;
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.spin-icon {
+  animation: spin 800ms linear infinite;
+}
+
+.simulator-panel {
+  max-width: 900px;
+  min-height: 0;
+}
+
+.simulator-intro {
+  max-width: 620px;
+  margin: 22px 0;
+  color: #71717a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.simulator-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.simulator-field-wide {
+  grid-column: 1 / -1;
+}
+
+.simulator-field input,
+.simulator-field textarea,
+.simulator-field select {
+  min-height: 42px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 8px;
+  background: #111114;
+  padding: 9px 11px;
+  font-size: 12px;
+}
+
+.simulator-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.simulator-field input:focus,
+.simulator-field textarea:focus,
+.simulator-field select:focus {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgb(139 92 246 / 10%);
+}
+
+.simulator-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.inline-success {
+  margin: 0;
+  border: 1px solid rgb(74 222 128 / 16%);
+  border-radius: 8px;
+  background: rgb(74 222 128 / 7%);
+  color: #86efac;
+  padding: 10px 12px;
+  font-size: 12px;
 }
 
 .live-badge {
@@ -723,6 +1008,27 @@ button:focus-visible {
 
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .input-action-row {
+    display: grid;
+  }
+
+  .connection-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .simulator-form {
+    grid-template-columns: 1fr;
+  }
+
+  .simulator-field-wide {
+    grid-column: auto;
+  }
+
+  .primary-button,
+  .secondary-button {
+    min-height: 44px;
   }
 
   .panel {
