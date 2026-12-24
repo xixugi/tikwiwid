@@ -1,3 +1,8 @@
+import { readWidget, registerWidgets } from "./api/widgets"
+import { registerSettings } from "./api/settings"
+import {registerRules} from "./api/rules"
+import { registerObsControls } from "./api/obs"
+import { registerConnections } from "./api/connections"
 import fastifyCors from "@fastify/cors"
 import Fastify from "fastify"
 import { z } from "zod"
@@ -5,7 +10,7 @@ import { randomBytes } from "node:crypto"
 import { appEventSchema } from "@tikwiwid/shared"
 import { TypedEventBus } from "./core/event-bus"
 import { WsHub } from "./core/ws-hub"
-import { getSetting, insertEvent, listEvents, setSetting } from "./db"
+import { closeDatabase, getSetting, insertEvent, insertLiveEvent, listEvents, setSetting } from "./db"
 import { initializeDatabase, getDatabaseStats, checkDatabaseHealth } from "./db/migrate"
 
 // Import utilities baru
@@ -19,18 +24,10 @@ import {
   requestIdPlugin
 } from "./lib"
 
-// Import raw body plugin for webhook signature verification
-import { webhookRawBodyPlugin } from "./lib/raw-body"
-
 // Import config manager
-import { initializeConfig, getConfig, getSafeConfigForLogging, validateConfigForStartup } from "./lib/config"
+import { initializeConfig, getSafeConfigForLogging, validateConfigForStartup } from "./lib/config"
 
-// Import webhook handlers
-import {
-  handleSaweriaWebhook,
-  handleTrakteerWebhook,
-  handleSociabuzzWebhook,
-} from "./api/webhooks"
+import { registerWebhooks } from "./api/webhooks"
 
 // Import connector manager
 import { ConnectorManager } from "./connectors/manager"
@@ -56,11 +53,12 @@ const overlayToken = existingToken ?? config.overlayToken
 if (!existingToken) setSetting("overlay_token", overlayToken)
 
 const eventBus = new TypedEventBus()
-const wsHub = new WsHub(() => getSetting("overlay_token"))
+const wsHub = new WsHub(() => getSetting("overlay_token"), readWidget)
 
 // Initialize ConnectorManager
 const connectorManager = new ConnectorManager(eventBus, {
-  enableAutoReconnect: config.FEATURE_TIKTOK_CONNECTOR || config.FEATURE_OBS_INTEGRATION,
+  // Raw adapter events require normalization before reaching the dashboard.
+  forwardEvents: false,
   debugLogging: config.LOG_LEVEL === 'debug',
 })
 
@@ -82,7 +80,7 @@ eventBus.subscribe(async (event) => {
 })
 
 // Create Fastify instance dengan logger configuration
-const app = Fastify({ 
+export const app = Fastify({
   logger: {
     level: config.LOG_LEVEL,
     transport: config.LOG_PRETTY ? undefined : undefined,
@@ -90,7 +88,7 @@ const app = Fastify({
       req(request) {
         return {
           method: request.method,
-          url: request.url,
+          url: request.url?.split("?")[0],
           version: request.headers['accept-version'] as string | undefined,
           hostname: request.hostname,
           remoteAddress: request.ip,
@@ -115,9 +113,6 @@ await app.register(fastifyCors, {
   credentials: true,
 })
 
-// Register webhook raw body plugin for signature verification
-await app.register(webhookRawBodyPlugin)
-
 // Register request ID plugin
 await app.register(requestIdPlugin)
 
@@ -137,11 +132,14 @@ app.addHook('onResponse', (request, reply, done) => {
 app.setErrorHandler((error, request, reply) => {
   const requestId = (request as any).requestId;
   
+  if (request.url.startsWith("/api/connections") || request.url.startsWith("/api/connectors")) {
+    return reply.code((error as {statusCode?:number}).statusCode ?? 500).send({error:"Permintaan koneksi gagal."})
+  }
   // Log error dengan context
-  logger.error(`Request error: ${request.method} ${request.url}`, error as Error, {
+  logger.error(`Request error: ${request.method} ${request.url.split("?")[0]}`, error as Error, {
     requestId,
     method: request.method,
-    url: request.url,
+    url: request.url?.split("?")[0],
     clientIp: request.ip,
   })
 
@@ -173,9 +171,11 @@ app.setErrorHandler((error, request, reply) => {
 // Health endpoint dengan informasi detail
 app.get("/health", async () => {
   const dbStatus = await checkDatabaseHealth()
-  const wsStatus = checkWebSocketHealth()
+  const wsStatus = wsHub.getHealth()
+  const subscribers = eventBus.getSubscriberCount()
+  if (dbStatus.status !== "healthy") logger.warn("SQLite health check failed", {code: dbStatus.error})
   
-  const status = dbStatus.status === 'healthy' && wsStatus.healthy ? "healthy" : "degraded"
+  const status = dbStatus.status === 'healthy' && wsStatus.healthy && subscribers > 0 ? "healthy" : "degraded"
   
   return {
     status,
@@ -185,15 +185,15 @@ app.get("/health", async () => {
     environment: config.NODE_ENV,
     services: {
       database: dbStatus,
-      websocket: wsStatus,
-      event_bus: { status: "running", subscribers: 0 }, // TODO: Get actual count
+      websocket: { ...wsStatus, status: wsStatus.healthy ? "running" : "degraded" },
+      event_bus: { status: subscribers ? "running" : "degraded", subscribers },
     },
     system: {
       uptime_seconds: Math.floor(process.uptime()),
       memory_usage_mb: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
       node_version: process.version,
     },
-    config: config.isProduction ? undefined : getSafeConfigForLogging()
+
   }
 })
 
@@ -213,128 +213,19 @@ app.get("/api/db/stats", async (request, reply) => {
   }
 })
 
-// Connector status endpoints
-// GET /api/connectors - List all connectors with status
-app.get("/api/connectors", async (request, reply) => {
+let lastAudience: { room: string; count: number } | undefined
+const connectionStore = registerConnections(app, connectorManager, async ({ event, key, room }) => {
+  // roomUser has no msgId. Store only changes to the current room's count.
+  if (event.type === "viewer_count" && lastAudience?.room === room && lastAudience.count === event.count) return
   try {
-    const status = connectorManager.getAggregatedStatus()
-    const connectorsList = connectorManager.getConnectorIds().map((id) => ({
-      id,
-      status: connectorManager.getConnectorStatus(id),
-    }))
-
-    logger.info("Connector status retrieved", {
-      totalConnectors: status.totalConnectors,
-      activeConnectors: status.activeConnectors,
-      requestId: (request as any).requestId,
-    })
-
-    return {
-      connectors: connectorsList,
-      aggregated: {
-        totalConnectors: status.totalConnectors,
-        activeConnectors: status.activeConnectors,
-        totalEventsEmitted: status.eventMetrics.totalEventsEmitted,
-        lastEventTimestamp: status.eventMetrics.lastEventTimestamp,
-        uptime: status.uptime,
-      },
-    }
-  } catch (error) {
-    logger.error("Failed to get connector status", error as Error, {
-      requestId: (request as any).requestId,
-    })
-    const internalError = new InternalError("Gagal mengambil status connector")
-    return reply.code(500).send(internalError.toJSON())
+    if (!insertLiveEvent(event, key)) return
+    if (event.type === "viewer_count") lastAudience = { room, count: event.count }
+    await connectorManager.publishStoredEvent(event)
+  } catch {
+    logger.warn("Gagal menyimpan atau meneruskan event TikTok", { eventId: event.id })
+    throw new Error("TikTok event delivery failed")
   }
 })
-
-// GET /api/connectors/:type/status - Get specific connector status
-app.get("/api/connectors/:type/status", async (request, reply) => {
-  try {
-    const { type } = request.params as { type: string }
-
-    const status = connectorManager.getConnectorStatus(type)
-    if (!status) {
-      logger.warn("Connector not found", {
-        connectorType: type,
-        requestId: (request as any).requestId,
-      })
-      return reply.code(404).send({
-        error: "Connector not found",
-        type,
-      })
-    }
-
-    logger.info("Connector status retrieved", {
-      connectorType: type,
-      connectionState: status.connectionState,
-      requestId: (request as any).requestId,
-    })
-
-    return {
-      type,
-      status,
-    }
-  } catch (error) {
-    logger.error("Failed to get connector status", error as Error, {
-      requestId: (request as any).requestId,
-    })
-    const internalError = new InternalError("Gagal mengambil status connector")
-    return reply.code(500).send(internalError.toJSON())
-  }
-})
-
-// POST /api/connectors/:type/reconnect - Manual reconnect trigger
-app.post("/api/connectors/:type/reconnect", async (request, reply) => {
-  try {
-    const { type } = request.params as { type: string }
-
-    if (!connectorManager.hasConnector(type)) {
-      logger.warn("Connector not found for reconnect", {
-        connectorType: type,
-        requestId: (request as any).requestId,
-      })
-      return reply.code(404).send({
-        error: "Connector not found",
-        type,
-      })
-    }
-
-    logger.info("Reconnect triggered for connector", {
-      connectorType: type,
-      requestId: (request as any).requestId,
-    })
-
-    await connectorManager.reconnect(type)
-
-    return {
-      message: `Connector ${type} reconnected successfully`,
-      type,
-      status: connectorManager.getConnectorStatus(type),
-    }
-  } catch (error) {
-    logger.error("Failed to reconnect connector", error as Error, {
-      requestId: (request as any).requestId,
-    })
-    const internalError = new InternalError("Gagal melakukan reconnect connector")
-    return reply.code(500).send(internalError.toJSON())
-  }
-})
-
-// Helper functions untuk health check
-async function checkDatabaseHealthLocal() {
-  // Note: menggunakan checkDatabaseHealth() dari migrate.ts via import
-  // Function ini berfungsi sebagai wrapper untuk consistency
-  return await checkDatabaseHealth()
-}
-
-function checkWebSocketHealth() {
-  // TODO: Implement WebSocket health check
-  return {
-    status: "running", // Placeholder
-    healthy: true,
-  }
-}
 
 // Existing endpoints dengan error handling yang lebih baik
 app.get("/api/events", async (request, reply) => {
@@ -372,6 +263,10 @@ app.post("/api/events/publish", async (request, reply) => {
     return reply.code(validationError.statusCode).send(validationError.toJSON())
   }
 
+  if (parsed.data.source !== "simulator") {
+    return reply.code(400).send({ error: "Publikasi manual hanya untuk simulator." })
+  }
+
   try {
     insertEvent(parsed.data)
     await eventBus.publish(parsed.data)
@@ -385,6 +280,7 @@ app.post("/api/events/publish", async (request, reply) => {
     
     return reply.code(201).send({ 
       event: parsed.data,
+      rulePreviews: rules.preview(parsed.data),
       message: "Event berhasil dipublikasikan"
     })
   } catch (error) {
@@ -398,13 +294,44 @@ app.post("/api/events/publish", async (request, reply) => {
   }
 })
 
+function readJsonSetting(key: string): unknown[] {
+  const value = getSetting(key)
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function registerJsonCollection(path: string, settingKey: string) {
+  app.get(`/api/${path}`, async () => ({ [path]: readJsonSetting(settingKey) }))
+  app.put(`/api/${path}`, async (request, reply) => {
+    if (!Array.isArray(request.body)) {
+      return reply.code(400).send({ error: `${path} harus berupa array` })
+    }
+    setSetting(settingKey, JSON.stringify(request.body))
+    return { [path]: request.body }
+  })
+}
+
+registerWidgets(app, wsHub, config.API_KEY)
+registerSettings(app, config.API_KEY)
+registerJsonCollection("sounds", "feature_sounds")
+registerJsonCollection("saved-overlays", "feature_saved_overlays")
+registerJsonCollection("media", "feature_media_library")
+
+const executeObs=await registerObsControls(app, connectorManager, config.API_KEY)
+const rules = registerRules(app, eventBus, wsHub, executeObs, config.API_KEY)
+
 // WebSocket upgrade handler
 app.server.on("upgrade", (request, socket, head) => {
   const requestId = randomBytes(8).toString('hex')
   
   logger.info("WebSocket upgrade request", {
     requestId,
-    url: request.url,
+    url: request.url?.split("?")[0],
     clientIp: request.socket.remoteAddress,
   })
   
@@ -413,82 +340,42 @@ app.server.on("upgrade", (request, socket, head) => {
   } else {
     logger.warn("WebSocket upgrade ditolak: URL tidak valid", {
       requestId,
-      url: request.url,
+      url: request.url?.split("?")[0],
     })
     socket.destroy()
   }
 })
 
-// Webhook endpoints for donation services
-app.post("/webhooks/donations/saweria", async (request: any, reply: any) => {
-  await handleSaweriaWebhook(request, reply, config.SAWERIA_SECRET, {
-    publish: async (event: any) => {
-      insertEvent(event)
-      await eventBus.publish(event)
-    },
-  })
-})
+await registerWebhooks(app, connectionStore, eventBus)
 
-app.post("/webhooks/donations/trakteer", async (request: any, reply: any) => {
-  await handleTrakteerWebhook(request, reply, config.TRAKTEER_SECRET, {
-    publish: async (event: any) => {
-      insertEvent(event)
-      await eventBus.publish(event)
-    },
-  })
+// Release WebSocket clients before Fastify waits for HTTP shutdown.
+app.addHook("preClose", async () => {
+  rules.stop()
+  wsHub.close()
+  await connectorManager.shutdown()
 })
+app.addHook("onClose", async () => closeDatabase())
 
-app.post("/webhooks/donations/sociabuzz", async (request: any, reply: any) => {
-  await handleSociabuzzWebhook(request, reply, config.SOCIABUZZ_SECRET, {
-    publish: async (event: any) => {
-      insertEvent(event)
-      await eventBus.publish(event)
-    },
-  })
-})
-
-// Startup logging
-app.ready((err) => {
-  if (err) {
-    logger.fatal("Gagal memulai server", err)
+if (import.meta.main) {
+  const shutdown = async (signal: string) => {
+    logger.logShutdown(signal)
+    const timeout = setTimeout(() => process.exit(1), 10000)
+    try {
+      await app.close()
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+  for (const signal of ["SIGINT", "SIGTERM", "SIGQUIT"]) {
+    process.once(signal, () => void shutdown(signal))
+  }
+  try {
+    const address = await app.listen({ host: config.HOST, port: config.PORT })
+    logger.logStartup(config.PORT, config.HOST)
+    logger.info("Configuration loaded", getSafeConfigForLogging())
+    console.log(`🚀 Server ready at ${address}`)
+  } catch (error) {
+    logger.fatal("Gagal memulai server", error as Error)
     process.exit(1)
   }
-  
-  logger.logStartup(config.PORT, config.HOST)
-  logger.info('Configuration loaded', getSafeConfigForLogging())
-})
-
-// Graceful shutdown handling
-const signals = ['SIGINT', 'SIGTERM', 'SIGQUIT']
-signals.forEach((signal) => {
-  process.on(signal, async () => {
-    logger.logShutdown(signal)
-    
-    // Shutdown connectors first
-    await connectorManager.shutdown()
-    
-    app.close(() => {
-      logger.info("Server berhasil di-shutdown")
-      process.exit(0)
-    })
-    
-    // Force shutdown setelah 10 detik
-    setTimeout(() => {
-      logger.fatal("Force shutdown setelah timeout")
-      process.exit(1)
-    }, 10000)
-  })
-})
-
-// Start server
-try {
-  const address = await app.listen({
-    host: config.HOST,
-    port: config.PORT,
-  })
-  
-  console.log(`🚀 Server ready at ${address}`)
-} catch (error) {
-  logger.fatal("Gagal memulai server", error as Error)
-  process.exit(1)
 }

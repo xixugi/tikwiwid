@@ -9,6 +9,7 @@ import type { AppEvent } from '@tikwiwid/shared';
 export interface ConnectorManagerConfig {
   enableAutoReconnect?: boolean;
   eventAggregationBufferSize?: number;
+  forwardEvents?: boolean;
   debugLogging?: boolean;
 }
 
@@ -83,9 +84,11 @@ export class ConnectorManager {
    */
   private attachConnectorListeners(connectorId: string, connector: BaseConnector): void {
     // Listen for all connector events
-    connector.on('event', (event: ConnectorEvent) => {
-      this.handleConnectorEvent(connectorId, event);
-    });
+    if (this.config.forwardEvents !== false) {
+      connector.on('event', (event: ConnectorEvent) => {
+        this.handleConnectorEvent(connectorId, event);
+      });
+    }
 
     // Listen for connection state changes
     connector.on('stateChange', (state: ConnectionState) => {
@@ -93,9 +96,17 @@ export class ConnectorManager {
     });
 
     // Listen for errors
-    connector.on('error', (error: Error) => {
-      this.logError(`Connector ${connectorId} error`, error);
+    connector.on('error', () => {
+      this.logWarn(`Connector ${connectorId} error`);
     });
+  }
+
+  async publishStoredEvent(event: AppEvent): Promise<void> {
+    this.eventMetrics.totalEventsEmitted++;
+    this.eventMetrics.lastEventTimestamp = event.timestamp;
+    const counts = this.eventMetrics.eventsByConnector;
+    counts.set(event.source, (counts.get(event.source) || 0) + 1);
+    await this.eventBus.publish(event);
   }
 
   /**
@@ -112,17 +123,19 @@ export class ConnectorManager {
       );
 
       // Convert connector event to app event
-      // Map source to valid AppEvent sources, default to 'simulator'
+      // Map source to valid AppEvent sources
       const sourceMap: Record<string, AppEvent['source']> = {
         'tiktok': 'tiktok',
-        'obs': 'simulator', // OBS is a simulator source
         'saweria': 'saweria',
         'trakteer': 'trakteer',
         'sociabuzz': 'sociabuzz',
         'webhook': 'webhook',
+        'simulator': 'simulator',
       };
       
-      const mappedSource = (sourceMap[event.source] || 'simulator') as AppEvent['source'];
+      // OBS events should not reach here - they're control events, not app events
+      // If they do, treat them as webhook events
+      const mappedSource = (sourceMap[event.source] || 'webhook') as AppEvent['source'];
 
       const appEvent: AppEvent = {
         id: `${connectorId}-${Date.now()}-${Math.random().toString(36).substring(7)}`,
@@ -166,9 +179,17 @@ export class ConnectorManager {
     this.logInfo('Connector initialization complete');
   }
 
-  /**
-   * Gracefully shutdown all connectors
-   */
+  async release(id: string): Promise<void> {
+    const connector = this.connectors.get(id);
+    if (!connector) return;
+    await connector.disconnect();
+    if (connector.getStatus().connectionState === ConnectionState.ERROR) {
+      throw new Error('Disconnect failed');
+    }
+    this.connectors.delete(id);
+    connector.destroy();
+  }
+
   async shutdown(): Promise<void> {
     this.logInfo(`Shutting down ${this.connectors.size} connectors...`);
 
@@ -193,6 +214,10 @@ export class ConnectorManager {
   /**
    * Get status of a specific connector
    */
+  getConnector(id: string) {
+    return this.connectors.get(id);
+  }
+
   getConnectorStatus(connectorId: string): ConnectorStatus | null {
     const connector = this.connectors.get(connectorId);
     return connector ? connector.getStatus() : null;
