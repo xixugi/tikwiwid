@@ -2,4 +2,6 @@ export { Canvas, type Scene, type SceneItem, type SceneResolution } from "./Canv
 export { TransformToolbar } from "./TransformToolbar"
 export { MediaRenderer } from "./MediaRenderer"
 export { SceneEditor } from "./SceneEditor"
+export { useSceneState } from "./useSceneState"
+export { useCanvasShortcuts } from "./useCanvasShortcuts"
 export type { default as CanvasComponent } from "./Canvas"
