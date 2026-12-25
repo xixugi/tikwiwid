@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Plus, Trash2, Eye, EyeOff, Lock, LockOpen } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { SourcedCanvas } from '../SourcedCanvas';
@@ -25,7 +25,7 @@ export function StudioIntegrated() {
 
   const selectedSource = selectedItem ? store.sources.find((s) => s.id === selectedItem.sourceId) : null;
 
-  const handleAddSource = (sourceId: string, itemId: string) => {
+  const handleAddSource = (_sourceId: string, itemId: string) => {
     // Auto-select the newly added item
     store.selectItems([itemId]);
     setIsAddSourceOpen(false);

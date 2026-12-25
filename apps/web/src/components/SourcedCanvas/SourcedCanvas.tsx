@@ -68,7 +68,7 @@ export function SourcedCanvas({
 
   // Render item based on source type
   const renderItem = (item: WorkspaceItem, source: any, widget: any) => {
-    const { renderer, transformStyle, dimensions } = useWidgetRenderer(item, source, [
+    const { renderer, transformStyle } = useWidgetRenderer(item, source, [
       ...(widget ? [widget] : []),
     ]);
 
@@ -316,7 +316,7 @@ export function SourcedCanvas({
           transformOrigin: 'top left',
         }}
       >
-        {itemsWithSources.map(({ item, source }) =>
+        {itemsWithSources.map(({ item, source }: { item: WorkspaceItem; source: any }) =>
           renderItem(item, source, store.widgets.find((w) => w.id === item.id))
         )}
 

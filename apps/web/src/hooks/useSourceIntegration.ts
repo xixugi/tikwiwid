@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { useWorkspaceStore } from '../stores/workspaceStore';
-import type { WorkspaceScene, WorkspaceItem, WorkspaceSource } from '../stores/workspaceStore';
+import type { WorkspaceItem, WorkspaceSource } from '../stores/workspaceStore';
 
 /**
  * Hook to integrate source creation with canvas rendering
