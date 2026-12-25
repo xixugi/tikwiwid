@@ -1,3 +1,5 @@
 export { Canvas, type Scene, type SceneItem, type SceneResolution } from "./Canvas"
 export { TransformToolbar } from "./TransformToolbar"
+export { MediaRenderer } from "./MediaRenderer"
+export { SceneEditor } from "./SceneEditor"
 export type { default as CanvasComponent } from "./Canvas"

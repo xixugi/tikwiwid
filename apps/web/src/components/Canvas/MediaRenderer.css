@@ -1,0 +1,224 @@
+/* Media Renderer Styles */
+
+:root {
+  --media-bg: #0a0a0b;
+  --media-border: #242426;
+  --media-text: #f1f1f3;
+  --media-muted: #68686f;
+  --media-error: #ef4444;
+  --media-loading: #32b89a;
+}
+
+.media-renderer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: var(--media-bg);
+}
+
+/* Text */
+.media-text {
+  padding: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Shape */
+.media-shape {
+  width: 100%;
+  height: 100%;
+}
+
+/* Image */
+.media-image {
+  width: 100%;
+  height: 100%;
+  background-color: var(--media-bg);
+}
+
+/* Video */
+.media-video {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.media-video-element {
+  display: block;
+}
+
+/* Widget */
+.media-widget {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border: 1px solid var(--media-border);
+  flex-direction: column;
+  gap: 12px;
+}
+
+.media-widget-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.media-widget-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--media-loading);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.media-widget-description {
+  font-size: 11px;
+  color: var(--media-muted);
+  text-align: center;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Overlay */
+.media-overlay {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #1a1a2e 0%, #0a0a0b 100%);
+  border: 1px dashed var(--media-border);
+}
+
+.media-overlay-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 11px;
+  color: var(--media-muted);
+  font-style: italic;
+}
+
+/* Placeholder states */
+.media-placeholder {
+  font-size: 11px;
+  color: var(--media-muted);
+  text-align: center;
+  padding: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-unknown {
+  background-color: rgba(239, 68, 68, 0.1);
+  border: 1px dashed var(--media-error);
+}
+
+/* Loading state */
+.media-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--media-loading);
+  font-weight: 500;
+  background-color: rgba(0, 0, 0, 0.6);
+  padding: 8px 16px;
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
+}
+
+.media-loading::after {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 8px;
+  border: 2px solid transparent;
+  border-top-color: var(--media-loading);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Error state */
+.media-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--media-error);
+  font-weight: 500;
+  background-color: rgba(239, 68, 68, 0.15);
+  padding: 8px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--media-error);
+  max-width: 90%;
+  text-align: center;
+  backdrop-filter: blur(4px);
+}
+
+/* Animations */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Responsive adjustments */
+@media (prefers-reduced-motion: no-preference) {
+  .media-loading,
+  .media-error {
+    animation: fadeIn 0.2s ease-out;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* High contrast mode */
+@media (prefers-contrast: more) {
+  .media-widget {
+    border-width: 2px;
+  }
+
+  .media-overlay {
+    border-width: 2px;
+  }
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .media-loading::after {
+    animation: none;
+    border-top-color: transparent;
+    border-right-color: var(--media-loading);
+  }
+}

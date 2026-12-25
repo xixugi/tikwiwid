@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react"
+import { MediaRenderer } from "./MediaRenderer"
 import "./Canvas.css"
 
 // ============ Type Definitions ============
@@ -585,61 +586,7 @@ export function Canvas(props: CanvasProps) {
             >
               {/* Item content preview */}
               <div className="canvas-item-content">
-                {item.type === "text" && (
-                  <div
-                    style={{
-                      fontSize: `${item.fontSize || 24}px`,
-                      fontFamily: item.fontFamily || "Inter",
-                      color: item.color || "#ffffff",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {item.text}
-                  </div>
-                )}
-                {item.type === "shape" && (
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      backgroundColor: item.color || "#666666",
-                    }}
-                  />
-                )}
-                {(item.type === "image" || item.type === "video") && (
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      backgroundColor: "#333333",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "12px",
-                      color: "#999999",
-                    }}
-                  >
-                    {item.type}
-                  </div>
-                )}
-                {item.type === "widget" && (
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      backgroundColor: "#1a1a2e",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "11px",
-                      color: "#64b5a6",
-                    }}
-                  >
-                    {item.widgetKind}
-                  </div>
-                )}
+                <MediaRenderer item={item} />
               </div>
               
               {/* Selection handles */}
