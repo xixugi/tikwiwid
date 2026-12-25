@@ -1,5 +1,5 @@
 import { WidgetsPage } from "./WidgetsPage"
-import { StudioWorkspace } from "./StudioWorkspace"
+import { StudioIntegrated } from "./components/StudioIntegrated"
 import { OperationalPage } from "./OperationalPages"
 import { describeAction } from "./RuleActions"
 import type { RuleAction } from "@tikwiwid/shared"
@@ -204,8 +204,8 @@ export function App() {
           ))}
         </nav>
       </aside>
-      <main className={`main-content${["Scenes","Sources","Alert Box","Overlay Editor","Animation Studio","Audio Mixer","Stream Chat","Event Activity","Media Library","Analytics","Settings"].includes(page) ? " operational-content" : ""}${page === "Studio" || page === "Widget Library" ? " fullscreen-content" : ""}`}>
-        {page === "Studio" && <StudioWorkspace />}
+      <main className={`main-content${["Scenes","Sources","Alert Box","Overlay Editor","Animation Studio","Audio Mixer","Stream Chat","Event Activity","Media Library","Analytics","Settings"].includes(page) ? " operational-content" : ""}${page === "Widget Library" ? " fullscreen-content" : ""}`}>
+        {page === "Studio" && <StudioIntegrated />}
         {page !== "Studio" && page !== "Widget Library" && (
           <header className="topbar">
             <div><p className="eyebrow">Workspace</p><h1>{page}</h1></div>
