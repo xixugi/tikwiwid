@@ -1,0 +1,1 @@
+export { StudioIntegrated } from './StudioIntegrated';
