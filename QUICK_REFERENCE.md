@@ -84,6 +84,7 @@ GET /api/db/stats
 POST /webhooks/donations/saweria
 POST /webhooks/donations/trakteer
 POST /webhooks/donations/sociabuzz
+POST /webhooks/donations/generic
 
 # WebSocket
 ws://localhost:3000/ws?channel=dashboard
@@ -202,7 +203,7 @@ logger.debug('Debug info', { context: 'value' });
 
 ## 🔐 Security
 
-- HMAC-SHA256 signature validation on webhooks
+- [Webhook authentication by provider](apps/server/docs/DONATIONS.md) uses signed Saweria fields, Trakteer and generic tokens, or HMAC for legacy relays.
 - CORS configured per environment
 - Security headers set by default
 - Request ID tracking for audit logs

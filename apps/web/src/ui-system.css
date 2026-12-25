@@ -1,0 +1,492 @@
+:root {
+  --ui-bg: #0f161a;
+  --ui-surface: #151c21;
+  --ui-raised: #1b242a;
+  --ui-elevated: #222d34;
+  --ui-border: #2b363e;
+  --ui-text: #f3f6f8;
+  --ui-secondary: #9fb0ba;
+  --ui-muted: #6c7d87;
+  --ui-accent: #31c3a2;
+  --ui-info: #60a5fa;
+  --ui-warning: #eab308;
+  --ui-danger: #ef4444;
+}
+
+/* Shared product controls: one visual language across feature modules. */
+.main-content button,
+.main-content input,
+.main-content select,
+.main-content textarea,
+.main-content summary {
+  font-family: inherit;
+}
+
+.main-content button {
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.main-content button:focus-visible,
+.main-content input:focus-visible,
+.main-content select:focus-visible,
+.main-content textarea:focus-visible {
+  outline: 2px solid rgb(96 165 250 / 75%);
+  outline-offset: 1px;
+}
+
+.main-content input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.main-content select,
+.main-content textarea {
+  border-radius: 4px;
+}
+
+.topbar {
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+/* Rule and connection workspaces use the same quiet panel rhythm. */
+.rules-page,
+.connections,
+.feature-page,
+.mixer-page,
+.chat-page,
+.events-page,
+.media-page,
+.analytics-page,
+.settings-page {
+  color: var(--ui-text);
+}
+
+.rules-page {
+  gap: 12px;
+}
+
+.rules-page aside,
+.rule-editor,
+.action-row,
+.rule-editor details {
+  border-radius: 6px;
+}
+
+.rules-page aside {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  padding: 8px;
+}
+
+.rules-page aside button {
+  height: 32px;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  padding: 0 8px !important;
+}
+
+.rules-page aside button:hover,
+.rules-page aside button[aria-pressed="true"] {
+  border-color: var(--ui-border) !important;
+  background: var(--ui-raised) !important;
+}
+
+.rule-editor {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 6px !important;
+  padding: 16px !important;
+  gap: 12px !important;
+}
+
+.rules-page button,
+.rules-page input,
+.rules-page select {
+  height: 32px;
+  border-radius: 4px !important;
+  border-color: var(--ui-border) !important;
+  background: #121315 !important;
+  padding: 0 8px !important;
+}
+
+.rules-page .primary {
+  background: #dedee3 !important;
+  border-color: #dedee3 !important;
+  color: #16161a !important;
+}
+
+.action-row,
+.rule-editor details {
+  border: 1px solid var(--ui-border) !important;
+  background: var(--ui-raised) !important;
+  padding: 12px !important;
+}
+
+.rule-editor [role="status"] {
+  color: var(--ui-secondary);
+}
+
+.connections {
+  background: transparent;
+}
+
+.service-list {
+  gap: 8px;
+}
+
+.service {
+  border-radius: 6px !important;
+  background: var(--ui-surface) !important;
+  border-color: var(--ui-border) !important;
+  padding: 16px !important;
+}
+
+.service header svg {
+  color: var(--ui-secondary) !important;
+}
+
+.service header span {
+  border-radius: 4px !important;
+  background: var(--ui-raised) !important;
+  color: var(--ui-secondary) !important;
+  box-shadow: none !important;
+}
+
+.service input:not([type="checkbox"]),
+.service select,
+.obs-line select {
+  height: 32px !important;
+  border-radius: 4px !important;
+  background: #121315 !important;
+  border-color: var(--ui-border) !important;
+  padding: 0 8px !important;
+}
+
+.connections button,
+.service footer button,
+.service .clear-secret {
+  height: 32px;
+  border-radius: 4px !important;
+  background: var(--ui-raised) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text) !important;
+  padding: 0 8px;
+}
+
+.connections button.save {
+  background: #dedee3 !important;
+  border-color: #dedee3 !important;
+  color: #16161a !important;
+}
+
+/* Operational modules: consistent document chrome, not repeated card templates. */
+.operational-content {
+  background: var(--ui-bg);
+}
+
+.operational-content .topbar {
+  height: 52px;
+  box-sizing: border-box;
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--ui-border);
+  margin: 0;
+  padding: 0 16px;
+}
+
+.operational-content .topbar h1 {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.operational-content .topbar-actions {
+  height: 32px;
+}
+
+.ops-layout,
+.ops-columns,
+.mixer-page,
+.chat-page,
+.events-page,
+.media-page,
+.analytics-page,
+.settings-page,
+.animation-workspace,
+.overlay-editor {
+  background: var(--ui-bg) !important;
+  color: var(--ui-text);
+}
+
+.ops-layout,
+.ops-columns,
+.mixer-page,
+.chat-page,
+.events-page,
+.media-page,
+.analytics-page,
+.settings-page,
+.animation-workspace {
+  height: calc(100vh - 52px) !important;
+}
+
+.ops-list,
+.ops-properties,
+.ops-panel,
+.mixer-page,
+.chat-page,
+.events-page,
+.media-page,
+.analytics-page,
+.settings-page,
+.animation-workspace > .ops-panel,
+.timeline {
+  background: var(--ui-surface) !important;
+  border-color: var(--ui-border) !important;
+}
+
+.ops-section-title {
+  height: 36px;
+  border-color: var(--ui-border) !important;
+  font-size: 12px;
+}
+
+.ops-list > button,
+.layer-row,
+.transition-select,
+.transition-button {
+  border-radius: 4px !important;
+}
+
+.ops-list > button.active,
+.layer-row.active {
+  background: var(--ui-raised) !important;
+  box-shadow: inset 2px 0 var(--ui-accent);
+}
+
+.ops-actions button,
+.ops-panel > button,
+.ops-properties > button,
+.mixer-channel button,
+.chat-page form button,
+.media-table button,
+.settings-page .ops-section-title button {
+  height: 32px;
+  border-radius: 4px !important;
+  border-color: var(--ui-border) !important;
+  background: var(--ui-raised) !important;
+  color: var(--ui-text) !important;
+}
+
+.ops-properties input,
+.ops-properties select,
+.ops-panel input:not([type="checkbox"]):not([type="range"]),
+.ops-panel select,
+.event-tools input,
+.event-tools select,
+.chat-page form input,
+.settings-grid input,
+.settings-grid select {
+  height: 32px;
+  border-radius: 4px !important;
+  border-color: var(--ui-border) !important;
+  background: #121315 !important;
+  color: var(--ui-text) !important;
+}
+
+.event-table > div,
+.media-table > div,
+.chat-stream > div {
+  border-color: rgb(48 50 56 / 80%);
+}
+
+.analytics-grid {
+  background: var(--ui-surface);
+}
+
+.analytics-chart {
+  border-radius: 6px;
+  background: var(--ui-surface);
+}
+
+.analytics-chart i {
+  background: var(--ui-accent) !important;
+}
+
+/* Widget and asset browser: make it denser and less template-like. */
+.asset-library {
+  background: var(--ui-bg);
+}
+
+.asset-library-header,
+.asset-categories,
+.asset-content,
+.asset-inspector,
+.asset-toolbar,
+.asset-preview-toolbar,
+.inspector-tabs,
+.inspector-footer {
+  border-color: var(--ui-border) !important;
+}
+
+.asset-card,
+.asset-library-header,
+.asset-categories,
+.asset-content,
+.asset-inspector {
+  border-radius: 0;
+}
+
+.asset-card {
+  border-radius: 5px;
+}
+
+.asset-card.selected {
+  border-color: var(--ui-accent);
+  box-shadow: none;
+}
+
+.asset-actions button,
+.asset-actions a,
+.inspector-footer button,
+.inspector-footer a {
+  height: 32px;
+  border-radius: 4px;
+}
+
+.asset-actions .primary {
+  background: #dedee3;
+  border-color: #dedee3;
+  color: #16161a;
+}
+
+.inspector-tabs button.active {
+  box-shadow: inset 0 -2px var(--ui-accent);
+}
+
+/* Modern dark desktop shell polish (Linear / Streamlabs inspired) */
+:root {
+  --ui-bg: #0c0d0f;
+  --ui-surface: #121316;
+  --ui-raised: #17191d;
+  --ui-elevated: #1e2127;
+  --ui-border: rgba(255, 255, 255, 0.08);
+  --ui-border-strong: rgba(255, 255, 255, 0.14);
+  --ui-text: #f1f3f5;
+  --ui-secondary: #9ba1a8;
+  --ui-muted: #686f78;
+  --ui-accent: #31c3a2;
+}
+
+body,
+.app-shell {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.sidebar {
+  background: var(--ui-surface) !important;
+  border-right: 1px solid var(--ui-border) !important;
+}
+
+.sidebar nav button {
+  height: 30px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  border-radius: 6px;
+  color: var(--ui-secondary);
+}
+
+.sidebar nav button:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--ui-text) !important;
+}
+
+.sidebar nav button.active {
+  background: rgba(49, 195, 162, 0.12) !important;
+  color: var(--ui-accent) !important;
+  box-shadow: inset 2px 0 0 var(--ui-accent);
+}
+
+.topbar {
+  background: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  height: 48px;
+}
+
+.ops-layout,
+.ops-columns {
+  gap: 12px;
+}
+
+.ops-list,
+.ops-main,
+.ops-properties,
+.ops-panel {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.ops-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-secondary);
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.ops-list button,
+.layer-row {
+  border-radius: 6px;
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+
+.ops-list button.active,
+.layer-row.active {
+  background: rgba(49, 195, 162, 0.12) !important;
+  border-color: rgba(49, 195, 162, 0.35) !important;
+  color: var(--ui-text) !important;
+}
+
+.main-content input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.main-content select,
+.main-content textarea {
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.ops-properties button,
+.ops-actions button,
+.scene-create {
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--ui-elevated);
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+}
+
+.ops-properties button:hover,
+.ops-actions button:hover,
+.scene-create:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-content *,
+  .main-content *::before,
+  .main-content *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

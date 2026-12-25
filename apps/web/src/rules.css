@@ -1,0 +1,143 @@
+.rules-page {
+  display: grid;
+  grid-template-columns: minmax(168px, 22%) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rules-page aside,
+.rule-editor,
+.rules-page label,
+.action-row,
+.rule-editor details[open] {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rules-page button,
+.rules-page input,
+.rules-page select {
+  border: 1px solid #383840;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #101014;
+  color: #eeeef4;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.rules-page button,
+.action-heading,
+.rule-editor header,
+.rule-editor footer,
+.rules-page .rule-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rules-page button,
+.rules-page summary {
+  cursor: pointer;
+}
+.rules-page button:hover,
+.rules-page button[aria-pressed="true"] {
+  background: #282039;
+  border-color: #9373dd;
+}
+.rules-page button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rules-page .primary {
+  background: #7139cc;
+  border-color: #8753de;
+  justify-content: center;
+}
+.rules-page aside button {
+  text-align: left;
+}
+.rules-page aside span {
+  flex: none;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: #757581;
+}
+.rules-page aside .on {
+  background: #64e2ab;
+}
+.rules-page small {
+  display: block;
+  margin-top: 4px;
+  color: #aaaabb;
+}
+.rule-editor {
+  border: 1px solid #303038;
+  background: #151519;
+  border-radius: 14px;
+  margin: 0;
+  padding: 20px;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rule-editor header,
+.rule-editor footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rule-editor header label:first-child,
+.action-heading select {
+  flex: 1;
+}
+.rule-editor h3 {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.rule-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.rules-page label {
+  font-size: 12px;
+  color: #c5c5d2;
+  gap: 6px;
+}
+.rules-page input {
+  accent-color: #9564ed;
+}
+.action-row,
+.rule-editor details {
+  border-radius: 10px;
+  border: 1px solid #303038;
+  background: #1c1c22;
+  padding: 13px;
+}
+.action-heading [draggable] {
+  cursor: grab;
+}
+.rule-editor summary {
+  font-weight: 600;
+}
+.rule-editor [role="status"] {
+  color: #bca5ff;
+}
+.rule-editor [role="alert"] {
+  color: #fda4af;
+}
+@media (max-width: 900px) {
+  .rules-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-editor {
+    padding: 12px;
+  }
+  .action-heading {
+    flex-wrap: wrap;
+  }
+  .action-heading select {
+    flex-basis: 120px;
+  }
+}

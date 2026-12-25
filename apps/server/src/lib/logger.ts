@@ -101,7 +101,8 @@ export class Logger {
 
   // Request logging helpers
   logRequest(request: FastifyRequest): void {
-    const { method, url, headers, ip } = request;
+    const { method, headers, ip } = request;
+    const url = request.url.split("?")[0];
     
     this.info('Request diterima', {
       method,
@@ -114,7 +115,8 @@ export class Logger {
   }
 
   logResponse(request: FastifyRequest, statusCode: number, responseTime: number): void {
-    const { method, url } = request;
+    const { method } = request;
+    const url = request.url.split("?")[0];
     
     const level = statusCode >= 500 ? 'error' : 
                   statusCode >= 400 ? 'warn' : 'info';

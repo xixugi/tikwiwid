@@ -38,6 +38,7 @@ const envSchema = z.object({
   SAWERIA_SECRET: z.string().optional(),
   TRAKTEER_SECRET: z.string().optional(),
   SOCIABUZZ_SECRET: z.string().optional(),
+  GENERIC_WEBHOOK_TOKEN: z.string().optional(),
   
   // Rate limiting
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),

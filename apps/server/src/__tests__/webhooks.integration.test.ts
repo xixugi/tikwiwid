@@ -7,14 +7,52 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createHmac } from 'node:crypto';
 
-// Note: These are integration test examples that would work with a running server
-// For CI/CD environments, start the server on a test port and run these
+import { mkdtempSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import Database from "better-sqlite3"
+import { vi } from "vitest"
 
 describe('Webhook Endpoints Integration', () => {
-  const BASE_URL = 'http://localhost:3000';
-  const SAWERIA_SECRET = process.env.SAWERIA_SECRET || 'test_saweria_secret';
-  const TRAKTEER_SECRET = process.env.TRAKTEER_SECRET || 'test_trakteer_secret';
-  const SOCIABUZZ_SECRET = process.env.SOCIABUZZ_SECRET || 'test_sociabuzz_secret';
+  const SAWERIA_SECRET = 'test_saweria_secret'
+  const TRAKTEER_SECRET = 'test_trakteer_secret'
+  const SOCIABUZZ_SECRET = 'test_sociabuzz_secret'
+  let BASE_URL: string
+  let app: typeof import("../index").app
+  let dir: string
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "tikwiwid-webhooks-"))
+    for (const [key,value] of Object.entries({
+      SAWERIA_SECRET, TRAKTEER_SECRET, SOCIABUZZ_SECRET, LOG_LEVEL:"fatal",
+      DATA_DIR:dir, DATABASE_URL:join(dir,"test.db"), OVERLAY_TOKEN:"private-test-token",
+    })) vi.stubEnv(key,value)
+    app = (await import("../index")).app
+    BASE_URL = await app.listen({host:"127.0.0.1",port:0})
+  })
+
+  afterAll(async () => {
+    await app?.close()
+    vi.unstubAllEnvs()
+    if (dir) rmSync(dir,{recursive:true,force:true})
+  })
+
+  it("reports live services and recovers after a writer lock", async () => {
+    const health = async () => (await app.inject({method:"GET",url:"/health"})).json()
+    const ready = await health()
+    expect(ready).toMatchObject({status:"healthy",services:{
+      database:{status:"healthy"},websocket:{healthy:true,connectedClients:0},event_bus:{subscribers:2}
+    }})
+    expect(JSON.stringify(ready)).not.toContain("private-test-token")
+    const writer = new Database(join(dir,"test.db"))
+    try {
+      writer.exec("BEGIN IMMEDIATE")
+      expect(await health()).toMatchObject({status:"degraded",services:{database:{status:"degraded"}}})
+    } finally {
+      writer.close()
+    }
+    expect((await health()).status).toBe("healthy")
+  })
 
   describe('Saweria webhook endpoint', () => {
     it('should accept valid donation webhook', async () => {
@@ -113,6 +151,7 @@ describe('Webhook Endpoints Integration', () => {
 
       // Both should succeed but be idempotent
       expect(data2.success).toBe(true);
+      expect(data2.eventId).toBe(eventId1);
       expect(data2.message).toContain('idempotent');
     });
   });
@@ -120,6 +159,7 @@ describe('Webhook Endpoints Integration', () => {
   describe('Trakteer webhook endpoint', () => {
     it('should accept valid donation webhook', async () => {
       const payload = {
+        transaction_id: randomUUID(),
         supporter_id: `user_${randomUUID()}`,
         supporter_name: 'Trakteer Fan',
         amount: 75000,

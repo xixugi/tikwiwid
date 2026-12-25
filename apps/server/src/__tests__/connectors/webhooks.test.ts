@@ -109,6 +109,7 @@ describe('Webhook Adapters', () => {
 
     it('should parse valid Trakteer payload', () => {
       const payload = {
+        transaction_id: 'tip_456',
         supporter_id: 'user_456',
         supporter_name: 'Jane Smith',
         amount: 100000,
@@ -124,11 +125,12 @@ describe('Webhook Adapters', () => {
       expect(donation?.currency).toBe('IDR');
       expect(donation?.message).toBe('Love your content!');
       expect(donation?.source).toBe('trakteer');
-      expect(donation?.serviceTransactionId).toBe('user_456');
+      expect(donation?.serviceTransactionId).toBe('tip_456');
     });
 
     it('should validate Trakteer signature', () => {
       const payload = {
+        transaction_id: 'tip_456',
         supporter_id: 'user_456',
         supporter_name: 'Jane Smith',
         amount: 100000,
@@ -230,6 +232,7 @@ describe('Webhook Adapters', () => {
       };
 
       const trakteerPayload = {
+        transaction_id: 'tip_456',
         supporter_id: 'user_456',
         supporter_name: 'John Doe',
         amount: 50000,

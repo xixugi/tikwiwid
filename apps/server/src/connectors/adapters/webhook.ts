@@ -1,329 +1,278 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { z } from 'zod';
-import { getLogger } from '../../lib/logger';
+import { createHmac, timingSafeEqual } from "node:crypto"
+import type { IncomingHttpHeaders } from "node:http"
+import { z } from "zod"
 
-/**
- * Normalized donation event payload
- * Used internally before converting to AppEvent schema
- */
 export interface DonationPayload {
-  donorName: string;
-  amount: number; // Always in base currency (IDR)
-  currency: string;
-  message?: string;
-  timestamp: number;
-  serviceTransactionId: string; // Unique ID from donation service
-  source: 'saweria' | 'trakteer' | 'sociabuzz';
+  donorName: string
+  amount: number
+  currency: "IDR"
+  message?: string
+  timestamp: number
+  serviceTransactionId: string
+  source: "saweria" | "trakteer" | "sociabuzz" | "webhook"
 }
 
-/**
- * Webhook validation result
- */
 export interface WebhookValidationResult {
-  isValid: boolean;
-  error?: string;
+  isValid: boolean
+  error?: string
 }
 
-/**
- * Base class for donation service webhook adapters
- * Handles signature validation, payload parsing, and event normalization
- */
+const id = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((s) => s === s.trim() && !/[\u0000-\u001f]/.test(s))
+const name = z.string().trim().min(1).max(160)
+const message = z.string().max(4096).nullish()
+const amount = z.int().positive()
+const timestamp = z.iso.datetime({ offset: true })
+const currency = z.literal("IDR")
+const saweria = z.object({
+  version: id,
+  id,
+  amount_raw: amount,
+  donator_name: z
+    .string()
+    .min(1)
+    .max(160)
+    .refine((s) => !!s.trim()),
+  donator_email: z.string().max(320),
+  created_at: timestamp,
+  message,
+  currency: currency.optional(),
+})
+const tip = z.object({
+  type: z.literal("tip"),
+  transaction_id: id,
+  supporter_name: name,
+  price: amount,
+  quantity: z.int().positive(),
+  created_at: timestamp,
+  supporter_message: message,
+  currency: currency.optional(),
+})
+const generic = z.strictObject({
+  transaction_id: id,
+  donor_name: name,
+  amount,
+  currency,
+  message,
+  created_at: timestamp.optional(),
+})
+const relaySaweria = z.strictObject({
+  id,
+  donor_name: name,
+  amount,
+  currency,
+  message,
+  created_at: timestamp,
+})
+const relayTrakteer = z.strictObject({
+  transaction_id: id,
+  supporter_id: id.optional(),
+  supporter_name: name,
+  amount,
+  message,
+  created_at: timestamp,
+  currency: currency.optional(),
+})
+const relaySociabuzz = z.strictObject({
+  transaction_id: id,
+  supporter_name: name,
+  amount,
+  note: message,
+  timestamp: z.int().positive().max(253402300799),
+  currency: currency.optional(),
+})
+
+function equals(actual: unknown, expected: string) {
+  if (typeof actual !== "string" || !expected) return false
+  const a = Buffer.from(actual),
+    b = Buffer.from(expected)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+function hmac(secret: string, data: string | Buffer) {
+  return createHmac("sha256", secret).update(data).digest("hex")
+}
+function donation(
+  source: DonationPayload["source"],
+  serviceTransactionId: string,
+  donorName: string,
+  amount: number,
+  timestamp: number,
+  message?: string | null,
+): DonationPayload {
+  return {
+    source,
+    serviceTransactionId,
+    donorName,
+    amount,
+    timestamp,
+    message: message ?? undefined,
+    currency: "IDR",
+  }
+}
+
+// Compatibility contracts for existing Tikwiwid HMAC relays only.
 export abstract class WebhookAdapter {
-  protected serviceName: string;
-  protected secret: string;
-
-  constructor(serviceName: string, secret: string) {
-    this.serviceName = serviceName;
-    this.secret = secret;
+  constructor(
+    private serviceName: string,
+    private secret: string,
+  ) {}
+  getServiceName() {
+    return this.serviceName
   }
-
-  /**
-   * Validate webhook signature
-   * Implementation varies by service
-   */
-  abstract validateSignature(
+  validateSignature(
     body: string | Buffer,
-    signature: string | null
-  ): WebhookValidationResult;
-
-  /**
-   * Parse and normalize webhook payload to DonationPayload
-   * Implementation varies by service
-   */
-  abstract parsePayload(body: unknown): DonationPayload | null;
-
-  /**
-   * Get service name
-   */
-  getServiceName(): string {
-    return this.serviceName;
+    signature: string | null,
+  ): WebhookValidationResult {
+    if (!signature) return { isValid: false, error: "Missing signature" }
+    return equals(signature, hmac(this.secret, body))
+      ? { isValid: true }
+      : { isValid: false, error: "Invalid signature" }
   }
-
-  /**
-   * Helper: Compute HMAC SHA256 signature
-   * Used by services that use standard HMAC validation
-   */
-  protected computeHmacSha256(data: string | Buffer): string {
-    const hmac = createHmac('sha256', this.secret);
-    hmac.update(data);
-    return hmac.digest('hex');
-  }
-
-  /**
-   * Helper: Timing-safe signature comparison
-   * Prevents timing attacks on signature verification
-   */
-  protected compareSignatures(provided: string, computed: string): boolean {
-    try {
-      return timingSafeEqual(
-        Buffer.from(provided),
-        Buffer.from(computed)
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Helper: Validate required fields in object
-   */
-  protected validateRequiredFields(
-    obj: unknown,
-    fields: string[]
-  ): obj is Record<string, unknown> {
-    if (typeof obj !== 'object' || obj === null) {
-      return false;
-    }
-
-    return fields.every(field => field in obj);
-  }
+  abstract parsePayload(body: unknown): DonationPayload | null
 }
-
-/**
- * Saweria webhook adapter
- * Handles Saweria donation webhooks
- */
 export class SaweriaWebhookAdapter extends WebhookAdapter {
   constructor(secret: string) {
-    super('saweria', secret);
+    super("saweria", secret)
   }
-
-  validateSignature(
-    body: string | Buffer,
-    signature: string | null
-  ): WebhookValidationResult {
-    if (!signature) {
-      return {
-        isValid: false,
-        error: 'Missing X-Saweria-Signature header',
-      };
-    }
-
-    const bodyStr = typeof body === 'string' ? body : body.toString('utf-8');
-    const computed = this.computeHmacSha256(bodyStr);
-
-    if (!this.compareSignatures(signature, computed)) {
-      return {
-        isValid: false,
-        error: 'Invalid signature',
-      };
-    }
-
-    return { isValid: true };
-  }
-
-  parsePayload(body: unknown): DonationPayload | null {
-    let logger: ReturnType<typeof getLogger> | null = null;
-    
-    try {
-      logger = getLogger();
-    } catch {
-      // Logger not initialized, continue without logging
-    }
-
-    // Saweria webhook payload schema
-    const saweriaPayloadSchema = z.object({
-      id: z.string(),
-      amount: z.number().positive(),
-      currency: z.string(),
-      donor_name: z.string(),
-      message: z.string().optional().nullable(),
-      created_at: z.string(), // ISO 8601 timestamp
-    });
-
-    try {
-      const payload = saweriaPayloadSchema.parse(body);
-
-      return {
-        donorName: payload.donor_name,
-        amount: payload.amount,
-        currency: payload.currency,
-        message: payload.message || undefined,
-        timestamp: new Date(payload.created_at).getTime(),
-        serviceTransactionId: payload.id,
-        source: 'saweria',
-      };
-    } catch (error) {
-      if (logger) {
-        logger.error(
-          'Failed to parse Saweria webhook payload',
-          error instanceof Error ? error : new Error(String(error)),
-          { service: 'saweria' }
-        );
-      }
-      return null;
-    }
+  parsePayload(body: unknown) {
+    const p = relaySaweria.safeParse(body).data
+    return p
+      ? donation(
+          "saweria",
+          p.id,
+          p.donor_name,
+          p.amount,
+          Date.parse(p.created_at),
+          p.message,
+        )
+      : null
   }
 }
-
-/**
- * Trakteer webhook adapter
- * Handles Trakteer donation webhooks
- */
 export class TrakteerWebhookAdapter extends WebhookAdapter {
   constructor(secret: string) {
-    super('trakteer', secret);
+    super("trakteer", secret)
   }
-
-  validateSignature(
-    body: string | Buffer,
-    signature: string | null
-  ): WebhookValidationResult {
-    if (!signature) {
-      return {
-        isValid: false,
-        error: 'Missing X-Trakteer-Signature header',
-      };
-    }
-
-    const bodyStr = typeof body === 'string' ? body : body.toString('utf-8');
-    const computed = this.computeHmacSha256(bodyStr);
-
-    if (!this.compareSignatures(signature, computed)) {
-      return {
-        isValid: false,
-        error: 'Invalid signature',
-      };
-    }
-
-    return { isValid: true };
+  parsePayload(body: unknown) {
+    const p = relayTrakteer.safeParse(body).data
+    return p
+      ? donation(
+          "trakteer",
+          p.transaction_id,
+          p.supporter_name,
+          p.amount,
+          Date.parse(p.created_at),
+          p.message,
+        )
+      : null
   }
-
-  parsePayload(body: unknown): DonationPayload | null {
-    let logger: ReturnType<typeof getLogger> | null = null;
-    
-    try {
-      logger = getLogger();
-    } catch {
-      // Logger not initialized, continue without logging
-    }
-
-    // Trakteer webhook payload schema
-    const trakteerPayloadSchema = z.object({
-      supporter_id: z.string(),
-      supporter_name: z.string(),
-      amount: z.number().positive(),
-      message: z.string().optional().nullable(),
-      created_at: z.string(), // ISO 8601 timestamp
-    });
-
-    try {
-      const payload = trakteerPayloadSchema.parse(body);
-
-      return {
-        donorName: payload.supporter_name,
-        amount: payload.amount,
-        currency: 'IDR', // Trakteer uses IDR
-        message: payload.message || undefined,
-        timestamp: new Date(payload.created_at).getTime(),
-        serviceTransactionId: payload.supporter_id,
-        source: 'trakteer',
-      };
-    } catch (error) {
-      if (logger) {
-        logger.error(
-          'Failed to parse Trakteer webhook payload',
-          error instanceof Error ? error : new Error(String(error)),
-          { service: 'trakteer' }
-        );
-      }
-      return null;
-    }
+}
+export class SociabuzzWebhookAdapter extends WebhookAdapter {
+  constructor(secret: string) {
+    super("sociabuzz", secret)
+  }
+  parsePayload(body: unknown) {
+    const p = relaySociabuzz.safeParse(body).data
+    return p
+      ? donation(
+          "sociabuzz",
+          p.transaction_id,
+          p.supporter_name,
+          p.amount,
+          p.timestamp * 1000,
+          p.note,
+        )
+      : null
   }
 }
 
-/**
- * Sociabuzz webhook adapter
- * Handles Sociabuzz donation webhooks
- */
-export class SociabuzzWebhookAdapter extends WebhookAdapter {
-  constructor(secret: string) {
-    super('sociabuzz', secret);
+export const providers = [
+  "saweria",
+  "trakteer",
+  "sociabuzz",
+  "generic",
+] as const
+export type Provider = (typeof providers)[number]
+
+export function verifyDonation(
+  provider: Provider,
+  secret: string,
+  headers: IncomingHttpHeaders,
+  raw: Buffer,
+): DonationPayload | 400 | 401 {
+  let body: unknown
+  try {
+    body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
+  } catch {
+    return 400
   }
 
-  validateSignature(
-    body: string | Buffer,
-    signature: string | null
-  ): WebhookValidationResult {
-    if (!signature) {
-      return {
-        isValid: false,
-        error: 'Missing X-Sociabuzz-Signature header',
-      };
-    }
-
-    const bodyStr = typeof body === 'string' ? body : body.toString('utf-8');
-    const computed = this.computeHmacSha256(bodyStr);
-
-    if (!this.compareSignatures(signature, computed)) {
-      return {
-        isValid: false,
-        error: 'Invalid signature',
-      };
-    }
-
-    return { isValid: true };
+  if (
+    provider === "saweria" &&
+    headers["saweria-callback-signature"] !== undefined
+  ) {
+    const p = saweria.safeParse(body).data
+    if (!p) return 400
+    const signed = [
+      p.version,
+      p.id,
+      p.amount_raw,
+      p.donator_name,
+      p.donator_email,
+    ].join("")
+    if (!equals(headers["saweria-callback-signature"], hmac(secret, signed)))
+      return 401
+    return donation(
+      "saweria",
+      p.id,
+      p.donator_name.trim(),
+      p.amount_raw,
+      Date.parse(p.created_at),
+      p.message,
+    )
   }
-
-  parsePayload(body: unknown): DonationPayload | null {
-    let logger: ReturnType<typeof getLogger> | null = null;
-    
-    try {
-      logger = getLogger();
-    } catch {
-      // Logger not initialized, continue without logging
+  if (
+    provider === "generic" ||
+    (provider === "trakteer" && headers["x-webhook-token"] !== undefined)
+  ) {
+    if (!equals(headers["x-webhook-token"], secret)) return 401
+    if (provider === "generic") {
+      const p = generic.safeParse(body).data
+      return p
+        ? donation(
+            "webhook",
+            p.transaction_id,
+            p.donor_name,
+            p.amount,
+            p.created_at ? Date.parse(p.created_at) : Date.now(),
+            p.message,
+          )
+        : 400
     }
-
-    // Sociabuzz webhook payload schema
-    const sociabuzzPayloadSchema = z.object({
-      transaction_id: z.string(),
-      supporter_name: z.string(),
-      amount: z.number().positive(),
-      note: z.string().optional().nullable(),
-      timestamp: z.number().int().nonnegative(),
-    });
-
-    try {
-      const payload = sociabuzzPayloadSchema.parse(body);
-
-      return {
-        donorName: payload.supporter_name,
-        amount: payload.amount,
-        currency: 'IDR', // Sociabuzz uses IDR
-        message: payload.note || undefined,
-        timestamp: payload.timestamp * 1000, // Convert from seconds to ms
-        serviceTransactionId: payload.transaction_id,
-        source: 'sociabuzz',
-      };
-    } catch (error) {
-      if (logger) {
-        logger.error(
-          'Failed to parse Sociabuzz webhook payload',
-          error instanceof Error ? error : new Error(String(error)),
-          { service: 'sociabuzz' }
-        );
-      }
-      return null;
-    }
+    const p = tip.safeParse(body).data
+    return p
+      ? donation(
+          "trakteer",
+          p.transaction_id,
+          p.supporter_name,
+          p.price,
+          Date.parse(p.created_at),
+          p.supporter_message,
+        )
+      : 400
   }
+  const adapter = new {
+    saweria: SaweriaWebhookAdapter,
+    trakteer: TrakteerWebhookAdapter,
+    sociabuzz: SociabuzzWebhookAdapter,
+  }[provider](secret)
+  const signature = headers["x-" + provider + "-signature"]
+  if (
+    typeof signature !== "string" ||
+    !adapter.validateSignature(raw, signature).isValid
+  )
+    return 401
+  return adapter.parsePayload(body) ?? 400
 }

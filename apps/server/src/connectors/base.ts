@@ -1,3 +1,4 @@
+import type { LiveReason } from "@tikwiwid/shared"
 import { EventEmitter } from 'events';
 
 /**
@@ -17,6 +18,7 @@ export enum ConnectionState {
  * Connector status snapshot
  */
 export interface ConnectorStatus {
+  reason?: LiveReason;
   connectionState: ConnectionState;
   reconnectAttempts: number;
   lastEventTimestamp: number | null;

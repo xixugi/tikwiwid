@@ -1,281 +1,80 @@
-# Database Migrations - Tikwiwid Backend
+# SQLite dan migrasi Phase 00
 
-## Overview
-Tikwiwid menggunakan **Drizzle ORM** dengan **Drizzle Kit** untuk database migrations. Sistem ini memungkinkan:
-- Type-safe database schema management
-- Version-controlled migrations
-- Safe schema changes dengan rollback capability
-- Auto-generated migration files
+## Instalasi dan lokasi
 
-## Database Schema
+Dari root jalankan `bun install`, siapkan `.env` dari `.env.example` bila belum ada,
+kemudian jalankan `bun run dev`. Untuk hasil build gunakan `bun run build` lalu
+`bun run start`. Pastikan direktori database dapat ditulis dan mendukung WAL.
 
-### Current Tables
+Server memilih `DATABASE_URL` sebagai path file SQLite, kemudian
+`DATA_DIR/tikwiwid.db` jika variabel pertama kosong. Default `DATA_DIR` adalah
+`data` relatif terhadap direktori kerja proses server. Skrip root menjalankan
+backend dari `apps/server`. Gunakan path absolut bila menjalankan entry point langsung.
 
-#### 1. `settings` - Application settings
-- `key` (TEXT, PRIMARY KEY) - Setting key
-- `value` (TEXT, NOT NULL) - Setting value
-- `updated_at` (TIMESTAMP) - Last updated timestamp
-- `created_at` (TIMESTAMP) - Creation timestamp
+## Cadangkan sebelum memperbarui
 
-#### 2. `events_log` - Event history
-- `id` (TEXT, PRIMARY KEY) - Event UUID
-- `source` (TEXT, NOT NULL) - Event source (tiktok, saweria, etc.)
-- `type` (TEXT, NOT NULL) - Event type (chat, gift, donation, etc.)
-- `payload` (TEXT, NOT NULL) - JSON event data
-- `timestamp` (TIMESTAMP, NOT NULL) - Event timestamp
-- `processed` (BOOLEAN) - Whether event has been processed
-- `created_at` (TIMESTAMP) - Creation timestamp
+Jalankan dari root dengan SQLite CLI. Sesuaikan db untuk lokasi khusus.
+Hentikan proses watch sebelum mengedit server agar migrasi tidak terpicu otomatis.
+Simpan salinan di luar repo karena database dapat berisi token dan riwayat pengguna.
 
-#### 3. `connections` - External service connections (Phase 2)
-- `id` (TEXT, PRIMARY KEY) - Connection ID
-- `type` (TEXT, ENUM) - Connection type (tiktok, obs, donation_*)
-- `name` (TEXT, NOT NULL) - Connection name
-- `config` (JSON, NOT NULL) - Connection configuration
-- `enabled` (BOOLEAN) - Whether connection is enabled
-- `last_status` (TEXT, ENUM) - Last connection status
-- `last_checked` (TIMESTAMP) - Last status check
-- `last_error` (TEXT) - Last error message
-- `error_count` (INTEGER) - Error count
-- `created_at`, `updated_at` (TIMESTAMP)
-
-#### 4. `rules` - Rule engine rules (Phase 3)
-- `id` (TEXT, PRIMARY KEY) - Rule ID
-- `name` (TEXT, NOT NULL) - Rule name
-- `enabled` (BOOLEAN) - Whether rule is enabled
-- `trigger` (JSON, NOT NULL) - Trigger definition
-- `conditions` (JSON, NOT NULL) - Conditions array
-- `actions` (JSON, NOT NULL) - Actions array
-- `cooldown_ms` (INTEGER) - Cooldown in milliseconds
-- `priority` (INTEGER) - Execution priority
-- `exec_count` (INTEGER) - Execution count
-- `last_executed` (TIMESTAMP) - Last execution time
-- `created_at`, `updated_at` (TIMESTAMP)
-
-#### 5. `widgets` - Overlay widgets (Phase 4)
-- `id` (TEXT, PRIMARY KEY) - Widget ID
-- `type` (TEXT, ENUM) - Widget type (alert, chat, goal, etc.)
-- `name` (TEXT, NOT NULL) - Widget name
-- `config` (JSON, NOT NULL) - Widget configuration
-- `token` (TEXT, UNIQUE, NOT NULL) - Access token
-- `enabled` (BOOLEAN) - Whether widget is enabled
-- `created_at`, `updated_at` (TIMESTAMP)
-
-#### 6. `sounds` - Soundboard sounds (Phase 4)
-- `id` (TEXT, PRIMARY KEY) - Sound ID
-- `name` (TEXT, NOT NULL) - Sound name
-- `file_path` (TEXT, NOT NULL) - File path
-- `volume` (INTEGER) - Volume (0-100)
-- `enabled` (BOOLEAN) - Whether sound is enabled
-- `tags` (TEXT) - Comma-separated tags
-- `created_at` (TIMESTAMP)
-
-#### 7. `stats_session` - Streaming session statistics (Phase 4)
-- `id` (TEXT, PRIMARY KEY) - Stats ID
-- `session_id` (TEXT, NOT NULL) - Session identifier
-- `start_time`, `end_time` (TIMESTAMP) - Session timing
-- Viewer counts: `total_viewers`, `peak_viewers`
-- Gift stats: `total_gifts`, `total_diamonds`
-- Donation stats: `total_donations`, `total_donation_amount`
-- Top gifter info: `top_gifter_id`, `top_gifter_name`, `top_gifter_amount`
-- `created_at` (TIMESTAMP)
-
-#### 8. `goals` - Streaming goals (Phase 4)
-- `id` (TEXT, PRIMARY KEY) - Goal ID
-- `title` (TEXT, NOT NULL) - Goal title
-- `target` (INTEGER, NOT NULL) - Target value
-- `current` (INTEGER) - Current value
-- `source` (TEXT, ENUM) - Goal source (diamond, donation, etc.)
-- `enabled` (BOOLEAN) - Whether goal is enabled
-- `start_time`, `end_time` (TIMESTAMP) - Goal period
-- `completed` (BOOLEAN) - Whether goal is completed
-- `completed_at` (TIMESTAMP) - Completion time
-- `created_at`, `updated_at` (TIMESTAMP)
-
-#### 9. `drizzle_migrations` - Migration tracking (Drizzle internal)
-- `id` (INTEGER, PRIMARY KEY, AUTOINCREMENT)
-- `name` (TEXT, NOT NULL) - Migration name
-- `hash` (TEXT, NOT NULL) - Migration hash
-- `executed_at` (TIMESTAMP) - Execution time
-
-### Indexes
-- `idx_events_log_timestamp` - Timestamp DESC untuk event queries
-- `idx_events_log_source` - Source field untuk filtering
-
-## Migration Commands
-
-### Available Scripts
-```bash
-# Generate migration from schema changes
-bun run db:generate
-
-# Apply pending migrations
-bun run db:migrate
-
-# Open Drizzle Studio (web UI)
-bun run db:studio
-
-# Push schema changes without migrations (development only)
-bun run db:push
-
-# Drop all tables (DANGEROUS - development only)
-bun run db:drop
-
-# Check for schema differences
-bun run db:check
+```sh
+umask 077
+db=apps/server/data/tikwiwid.db
+backup="$HOME/tikwiwid-$(date +%Y%m%d-%H%M%S).db"
+sqlite3 -readonly "$db" ".backup '$backup'" && sqlite3 "$backup" 'PRAGMA quick_check;'
 ```
 
-### Workflow
+Pastikan hasilnya `ok`. Perintah backup SQLite menyertakan transaksi yang sudah
+commit di WAL. Menyalin file utama saja ketika WAL aktif bisa kehilangan data.
 
-#### 1. Development Workflow
-```bash
-# 1. Make changes to schema.ts
-# 2. Generate migration
-bun run db:generate
+Untuk pemulihan, hentikan semua proses yang mengakses database, simpan salinan
+kondisi terkini, lalu gunakan file baru agar sidecar lama tidak ikut terbaca.
 
-# 3. Review generated SQL in drizzle/ folder
-# 4. Apply migration
-bun run db:migrate
-
-# 5. Test changes
-bun run dev
+```sh
+restored="$HOME/tikwiwid-restored-$(date +%Y%m%d-%H%M%S).db"
+sqlite3 "$backup" ".backup '$restored'" && DATABASE_URL="$restored" bun run dev
 ```
 
-#### 2. Production Deployment
-```bash
-# 1. Build application
-bun run build
+Periksa riwayat dan pengaturan lalu tetapkan DATABASE_URL yang sama untuk startup berikutnya.
 
-# 2. Run migrations before starting
-bun run db:migrate
+## Kontrak startup
 
-# 3. Start application
-bun run start
-```
+`src/db/migrate.ts` membaca definisi tabel Drizzle dari `src/db/schema.ts`.
+Satu transaksi membuat tabel dan indeks yang belum ada, menambahkan kolom
+opsional yang dikenal, memverifikasi schema dan mencatat `foundation_v1` sekali.
+Riwayat migrasi lama tetap ada. Startup menjalankan proses ini otomatis.
+Skrip Drizzle Kit terpisah dan tidak diperlukan untuk upgrade ini.
 
-## Migration Files
+Enam tabel baru memakai id, payload JSON, created_at dan updated_at dalam milidetik.
+Nilai feature_rules, feature_widgets dan feature_sounds tetap di settings.
+Migrasi saat ini menangani kolom TEXT/INTEGER sederhana dan indeks kolom.
+Perubahan tipe, nama kolom atau constraint kompleks memerlukan migrasi khusus.
 
-### Location
-Migrations disimpan di: `apps/server/drizzle/`
+Jika ada kolom wajib yang hilang atau transaksi donasi duplikat menghalangi
+indeks unik, startup gagal dan perubahan schema dibatalkan. Periksa salinan
+database sebelum memperbaiki konflik. Jangan menghapus WAL atau SHM secara manual.
 
-### Naming Convention
-- `0000_initial_schema.sql` - Initial schema
-- `0001_add_feature_x.sql` - Feature additions
-- `0002_modify_table_y.sql` - Schema modifications
+## Verifikasi
 
-### File Structure
-```sql
--- Migration: 0001_add_connections_table.sql
--- Created: 2024-12-10
+- Jalankan `bun run test` dari root. Tes memakai database sementara dan port lokal dinamis.
+- Panggil `curl -fsS http://127.0.0.1:3000/health` dan periksa field status JSON.
+  SQLite yang terkunci, WAL tidak aktif, hub bermasalah atau nol subscriber
+  menghasilkan degraded. Setelah lock lepas, ulangi pemeriksaan.
+- Sesudah restart jalankan `sqlite3 "$db" "SELECT count(*) FROM drizzle_migrations WHERE name='foundation_v1';"`.
+  Hasil yang diharapkan adalah 1.
 
--- +goose Up
--- SQL in this section is executed when the migration is applied.
-CREATE TABLE connections (
-  id TEXT PRIMARY KEY,
-  type TEXT NOT NULL,
-  name TEXT NOT NULL,
-  config TEXT NOT NULL,
-  -- ... other columns
-);
+## Kunci koneksi Phase 01
 
--- +goose Down  
--- SQL in this section is executed when the migration is rolled back.
-DROP TABLE connections;
-```
+Payload tabel connections menggunakan AES-256-GCM untuk secret yang disimpan
+melalui dashboard. Pilih satu sumber kunci sejak awal dan pertahankan ketika
+memindahkan database. Gunakan ENCRYPTION_KEY acak berentropi tinggi di lingkungan
+server, atau simpan file lokal `$db.connections.key` yang dibuat dengan mode 0600.
+Backup SQLite tidak menyertakan file kunci. Simpan salinan kunci terpisah dari
+backup database dan jangan masukkan ke Git. Saat memulihkan ke path baru,
+pasang salinan kunci sebagai `$restored.connections.key` dengan izin 0600
+sebelum menjalankan server. Jika kunci hilang, masukkan ulang secret yang terdampak.
 
-## Best Practices
-
-### 1. Safe Schema Changes
-- Always generate migrations untuk perubahan schema
-- Test migrations di development environment terlebih dahulu
-- Backup database sebelum apply migrations di production
-
-### 2. Data Migration
-```sql
--- Example: Data migration
-INSERT INTO new_table (id, name, config)
-SELECT id, name, json_object('type', type, 'config', config)
-FROM old_table;
-```
-
-### 3. Rollback Planning
-- Setiap migration harus memiliki `DOWN` section
-- Test rollback procedure
-- Document breaking changes
-
-### 4. Version Control
-- Commit migration files ke Git
-- Jangan edit migration files yang sudah di-apply
-- Gunakan sequential numbering
-
-## Troubleshooting
-
-### Common Issues
-
-#### 1. Migration Conflicts
-```bash
-# Check applied migrations
-sqlite3 data/tikwiwid.db "SELECT * FROM drizzle_migrations;"
-
-# Jika ada conflict, manual intervention mungkin diperlukan
-```
-
-#### 2. Schema Drift
-```bash
-# Check for differences
-bun run db:check
-
-# Jika ada drift, generate migration
-bun run db:generate
-```
-
-#### 3. Rollback Failed Migration
-```sql
--- Manual rollback jika diperlukan
-DELETE FROM drizzle_migrations WHERE name = 'failed_migration';
--- Manual SQL untuk revert changes
-```
-
-## Environment Configuration
-
-### Development
-```bash
-# SQLite file-based database
-DATA_DIR=./data
-DATABASE_URL= # Optional, defaults to DATA_DIR/tikwiwid.db
-```
-
-### Production
-```bash
-# Consider PostgreSQL untuk production
-DATABASE_URL=postgresql://user:password@localhost:5432/tikwiwid
-```
-
-## Monitoring
-
-### Migration Status
-```sql
--- Check applied migrations
-SELECT * FROM drizzle_migrations ORDER BY executed_at DESC;
-
--- Check schema version
-SELECT MAX(id) as current_version FROM drizzle_migrations;
-```
-
-### Schema Health
-```sql
--- Check table sizes
-SELECT name, COUNT(*) as row_count 
-FROM sqlite_master 
-WHERE type='table' 
-GROUP BY name 
-ORDER BY row_count DESC;
-
--- Check indexes
-SELECT * FROM sqlite_master WHERE type='index';
-```
-
-## Related Documentation
-- [Drizzle ORM Documentation](https://orm.drizzle.team/)
-- [Drizzle Kit Documentation](https://orm.drizzle.team/kit-docs/overview)
-- [SQLite Documentation](https://www.sqlite.org/docs.html)
-- [Project Backend Plan](../../plans/BACKEND_PLAN.md)
+Konfigurasi lingkungan menjadi default hingga diganti. PUT tanpa field secret
+mempertahankan secret sebelumnya untuk endpoint yang sama. Nilai null menghapusnya
+dan menonaktifkan fallback secret lingkungan. Perubahan host atau port OBS
+membutuhkan pengisian ulang kata sandi bila OBS memerlukannya.

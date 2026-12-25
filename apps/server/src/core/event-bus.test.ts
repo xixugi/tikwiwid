@@ -39,4 +39,26 @@ describe("TypedEventBus", () => {
 
     expect(count).toBe(0)
   })
+
+  it("mengabaikan event dengan ID yang sudah diproses", async () => {
+    const bus = new TypedEventBus()
+    let count = 0
+    bus.subscribe(() => {
+      count += 1
+    })
+    const event = chatEvent()
+
+    expect(await bus.publish(event)).toBe(true)
+    expect(await bus.publish(event)).toBe(false)
+    expect(count).toBe(1)
+  })
+})
+
+it("counts active subscriptions", () => {
+  const bus = new TypedEventBus()
+  expect(bus.getSubscriberCount()).toBe(0)
+  const stop = bus.subscribe(() => {})
+  expect(bus.getSubscriberCount()).toBe(1)
+  stop()
+  expect(bus.getSubscriberCount()).toBe(0)
 })

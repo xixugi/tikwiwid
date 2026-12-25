@@ -72,140 +72,99 @@ The Tikwiwid connector system provides a unified interface for integrating multi
 
 ### 1. TikTok LIVE Connector
 
-**Type**: Real-time WebSocket connection  
-**Source**: TikTok LIVE streaming platform  
-**Events**: Viewer counts, chat messages, gifts
+Phase 02 memakai `tiktok-live-connector` 0.9.30 yang terpasang di server.
+Jalankan `bun install` di tujuan deployment karena SDK dan schema protobuf
+dimuat dari dependensi runtime. Buka Koneksi, simpan username publik lalu tekan
+Hubungkan. Konfigurasi awal dapat memakai TIKTOK_USERNAME. Koneksi pertama
+dijalankan manual. Tidak diperlukan password, cookie atau session TikTok.
 
-**Implementation**: `src/connectors/adapters/tiktok.ts`
+| Input SDK | AppEvent | Aturan |
+| --- | --- | --- |
+| chat | chat | Pesan tidak kosong, identitas pengguna dan msgId wajib |
+| gift | gift | repeatCount sebagai jumlah, diamondCount sebagai nilai per unit |
+| roomUser | viewer_count | Simpan perubahan viewerCount termasuk nol |
 
-**Configuration**:
-```bash
-TIKTOK_ENABLED=true
-TIKTOK_USERNAME=your_tiktok_handle
-```
+Khusus giftType 1, hanya repeatEnd bernilai true yang diproses. Indeks unik
+SQLite pada source dan service_transaction_id menyaring replay berdasarkan
+ruang, jenis dan msgId. Kombo dengan groupId memakai ruang, pengguna, giftId
+dan groupId. Snapshot jumlah penonton tidak memiliki msgId. Nilai terakhir
+disimpan di memori sehingga snapshot pertama setelah restart dapat tercatat lagi.
 
-**Events Emitted**:
-```typescript
-{
-  id: string;
-  source: "tiktok";
-  type: "viewer" | "chat" | "gift" | "connected" | "disconnected";
-  timestamp: number;
-  // Type-specific payload
-}
-```
+GET /api/connectors/tiktok/status mengembalikan connectionState dan reason
+bila ada. Offline bersifat indikatif berdasarkan pesan SDK. Setelah putus
+mendadak, konektor mencoba lagi setelah 5, 10 dan 20 detik. Batalkan dari
+dashboard untuk menghentikannya. LIVE berakhir menghentikan retry otomatis.
+Riwayat awal SDK dinonaktifkan. Pesan yang terlewat saat jaringan putus
+tidak dijamin pulih.
 
-**Reliability**: Auto-reconnection with exponential backoff (1s → 30s)
+Uji lokal menggunakan fixture protobuf SDK, koneksi simulasi dan dua klien
+WebSocket loopback. Akun TikTok LIVE nyata belum diuji. Dukungan join, like,
+follow, share dan subscribe belum diverifikasi. Provider dapat mengubah
+format atau menolak koneksi publik.
 
 ---
 
 ### 2. OBS Studio Connector
 
-**Type**: Persistent WebSocket connection  
-**Source**: OBS Studio (local broadcast application)  
-**Events**: Scene changes, source updates, recording state, stream status
+Gunakan server obs-websocket v5. Di halaman **Koneksi**, simpan host,
+port dan kata sandi OBS, lalu tekan **Hubungkan**. Default lokal adalah
+127.0.0.1 atau localhost dengan port 4455. Jika koneksi putus gunakan
+**Hubungkan ulang**. Default lingkungan server memakai OBS_WS_HOST,
+OBS_WS_PORT dan OBS_WS_PASSWORD.
 
-**Implementation**: `src/connectors/adapters/obs.ts`
+Tetapkan API_KEY acak di lingkungan backend sebelum startup. Simpan di luar
+repo. Kunci ini terpisah dari kata sandi OBS. Ketika OBS terhubung, masukkan
+API_KEY pada panel **Kontrol OBS**. Tombol **Kunci** atau berpindah halaman
+menghapus kunci dari state panel. Jangan mengekspos API pengelolaan ke publik.
+Autentikasi berikut khusus untuk daftar dan perintah OBS. Status dan koneksi
+Phase 01 tetap lokal tanpa autentikasi API_KEY.
 
-**Configuration**:
-```bash
-OBS_ENABLED=true
-OBS_HOST=127.0.0.1
-OBS_PORT=4455
-OBS_PASSWORD=secure_password
-```
+Pilih scene untuk menjelajahi sumber. **Tayangkan** mengubah scene program.
+**Perbarui daftar** membaca perubahan yang dilakukan langsung di OBS.
+Perubahan filter dan teks memengaruhi semua scene yang memakai input tersebut.
+Kontrol teks tersedia untuk input GDI+ dan FreeType 2. Item di dalam grup
+tidak diuraikan. Periksa pemetaan hotkey sebelum konfirmasi karena pintasan
+bisa mengubah siaran atau rekaman. Tidak ada perintah langsung start/stop.
 
-**Events Emitted**:
-```typescript
-{
-  id: string;
-  source: "obs";
-  type: "scene_changed" | "source_updated" | "recording" | "stream_status" | "connected" | "disconnected";
-  timestamp: number;
-  // Type-specific payload
-}
-```
+| Endpoint | Fungsi |
+| --- | --- |
+| GET /api/obs/status | Status, versi, scene program dan controlsConfigured |
+| GET /api/obs/scenes | Daftar scene dan activeScene |
+| GET /api/obs/sources?sceneName=Studio | Item, ID, visibilitas dan dukungan teks |
+| GET /api/obs/filters?sourceName=Judul | Nama dan status filter |
+| GET /api/obs/hotkeys | Daftar nama hotkey |
+| POST /api/obs/action | Satu aksi JSON sesuai tabel di bawah |
 
-**Reliability**: Auto-reconnection with exponential backoff
+Selain status, sertakan header `Authorization: Bearer <API_KEY>`.
+Gunakan Content-Type application/json untuk aksi. Target item terdiri dari
+sceneName, sceneItemId dan sourceName yang sama dengan hasil GET sources.
+
+| type | Field tambahan |
+| --- | --- |
+| switchScene | sceneName |
+| setSourceVisibility | target item, visible boolean |
+| setFilterEnabled | target item, filterName, enabled boolean |
+| setText | target item, text hingga 4096 karakter |
+| triggerHotkey | hotkeyName, confirmed bernilai true setelah persetujuan |
+
+HTTP 400 menunjukkan input tidak valid, 401 menunjukkan kunci salah, dan
+409 menunjukkan target berubah atau aksi lain sedang berjalan. HTTP 503
+menunjukkan server belum memiliki API_KEY atau OBS terputus. Periksa kode
+respons untuk membedakannya. HTTP 502 menunjukkan kegagalan RPC.
+HTTP 504 berarti batas lima detik per RPC terlampaui. Periksa kondisi OBS
+sebelum mengulang karena perintah yang sudah dikirim mungkin tetap berlaku.
+
+Pengujian memakai server simulasi WebSocket JSON di loopback. Uji ulang pada
+OBS Studio nyata saat tidak sedang siaran sebelum digunakan untuk produksi.
 
 ---
 
 ### 3. Donation Adapters (Webhooks)
 
-**Type**: HTTP POST webhooks  
-**Sources**: Saweria, Trakteer, Sociabuzz  
-**Events**: Donation received with donor info and message
-
-#### 3.1 Saweria Adapter
-
-**Implementation**: `src/connectors/adapters/saweria.ts`
-
-**Configuration**:
-```bash
-DONATION_SAWERIA_ENABLED=true
-```
-
-**Webhook Setup**:
-1. Go to Saweria Dashboard
-2. Settings → Webhooks
-3. URL: `http://your-server:3000/api/webhooks/saweria`
-4. Method: POST
-
-**Webhook Validation**: Signature verification using MD5 hash
-
-#### 3.2 Trakteer Adapter
-
-**Implementation**: `src/connectors/adapters/trakteer.ts`
-
-**Configuration**:
-```bash
-DONATION_TRAKTEER_ENABLED=true
-```
-
-**Webhook Setup**:
-1. Go to Trakteer Dashboard
-2. Settings → Webhooks
-3. URL: `http://your-server:3000/api/webhooks/trakteer`
-4. Method: POST
-
-**Webhook Validation**: Signature verification
-
-#### 3.3 Sociabuzz Adapter
-
-**Implementation**: `src/connectors/adapters/sociabuzz.ts`
-
-**Configuration**:
-```bash
-DONATION_SOCIABUZZ_ENABLED=true
-```
-
-**Webhook Setup**:
-1. Go to Sociabuzz Creator Dashboard
-2. Settings → Webhooks
-3. URL: `http://your-server:3000/api/webhooks/sociabuzz`
-4. Method: POST
-
-**Webhook Validation**: Signature verification
-
-#### Unified Donation Schema
-
-All donation adapters normalize to:
-
-```typescript
-{
-  id: string;
-  source: "saweria" | "trakteer" | "sociabuzz";
-  type: "donation";
-  timestamp: number;
-  amount: number;           // In original currency
-  currency: string;         // e.g., "IDR", "USD"
-  donor: string;           // Donor username/name
-  message?: string;        // Donation message if provided
-  platform_id: string;     // Platform transaction ID
-}
-```
-
----
+See [Donation setup and signature formats](DONATIONS.md) for the current
+POST /webhooks/donations/:provider contract, relay compatibility, token
+configuration, transaction deduplication and tunnel rules. Provider updates
+require a live integration check. SociaBuzz remains an experimental relay.
 
 ## How to Add New Connectors
 
@@ -349,9 +308,9 @@ TIKTOK_ENABLED=true
 TIKTOK_USERNAME=your_username
 
 OBS_ENABLED=true
-OBS_HOST=127.0.0.1
-OBS_PORT=4455
-OBS_PASSWORD=your_password
+OBS_WS_HOST=127.0.0.1
+OBS_WS_PORT=4455
+OBS_WS_PASSWORD=your_password
 
 DONATION_SAWERIA_ENABLED=true
 DONATION_TRAKTEER_ENABLED=true
@@ -383,7 +342,7 @@ Control connector behavior without code changes:
 
 ```typescript
 // In .env
-TIKTOK_ENABLED=false    # Disable TikTok temporarily
+# Tekan Putuskan pada Koneksi untuk menghentikan TikTok.
 OBS_ENABLED=true        # Enable OBS
 ```
 
@@ -481,7 +440,7 @@ OBS_ENABLED=true        # Enable OBS
 1. Check username in configuration: `TIKTOK_USERNAME`
 2. Verify network connectivity
 3. Check logs for error messages: `LOG_LEVEL=debug`
-4. Increase backoff timeout in `src/connectors/base.ts`
+4. Check the retry status in the Connections panel.
 
 **Issue**: Not receiving events
 
@@ -498,9 +457,9 @@ OBS_ENABLED=true        # Enable OBS
 **Solutions**:
 1. Verify OBS WebSocket server is running
 2. Check configuration:
-   - `OBS_HOST`: Should be `127.0.0.1` for local
-   - `OBS_PORT`: Default is `4455` (verify in OBS)
-   - `OBS_PASSWORD`: Must match OBS WebSocket password
+   - `OBS_WS_HOST`: Should be `127.0.0.1` for local
+   - `OBS_WS_PORT`: Default is `4455` (verify in OBS)
+   - `OBS_WS_PASSWORD`: Must match OBS WebSocket password
 3. Check firewall rules
 4. Verify OBS WebSocket plugin is enabled
 
@@ -514,27 +473,8 @@ OBS_ENABLED=true        # Enable OBS
 
 ### Donation Webhooks
 
-**Issue**: Webhooks not received
-
-**Solutions**:
-1. Verify webhook URL is correct
-2. Check firewall/port forwarding
-3. Verify signature validation is correct
-4. Check donation platform webhook settings
-5. Test with cURL:
-   ```bash
-   curl -X POST http://localhost:3000/api/webhooks/saweria \
-     -H "Content-Type: application/json" \
-     -d '{"amount": 10000, "donor": "test"}'
-   ```
-
-**Issue**: Invalid signature errors
-
-**Solutions**:
-1. Verify webhook secret is correct
-2. Check timestamp validation (within 5 minutes)
-3. Verify payload hasn't been modified
-4. Check signature calculation in adapter code
+Check the HTTP result and last accepted donation time in Koneksi.
+See [webhook troubleshooting](DONATIONS.md#uji-pengirim-generik).
 
 ### General Issues
 

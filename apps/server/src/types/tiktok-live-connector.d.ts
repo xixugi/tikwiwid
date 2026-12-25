@@ -2,6 +2,7 @@ declare module 'tiktok-live-connector' {
   import { EventEmitter } from 'events';
 
   export interface TikTokLiveConnectionConfig {
+    processInitialData?: boolean;
     uniqueId: string;
     sessionId?: string;
     requestHeaders?: Record<string, string>;
@@ -64,9 +65,9 @@ declare module 'tiktok-live-connector' {
 
   // Alias the actual library class (WebcastPushConnection) with a friendly name
   export class TikTokLiveConnection extends EventEmitter {
-    constructor(config: TikTokLiveConnectionConfig);
-    connect(): Promise<void>;
-    disconnect(): Promise<void>;
+    constructor(uniqueId: string, options?: Omit<TikTokLiveConnectionConfig,'uniqueId'>);
+    connect(): Promise<{roomId: string}>;
+    disconnect(): void;
 
     on(event: 'member', listener: (data: TikTokMemberData) => void): this;
     on(event: 'chat', listener: (data: TikTokChatData) => void): this;
@@ -75,7 +76,7 @@ declare module 'tiktok-live-connector' {
     on(event: 'follow', listener: (data: TikTokFollowData) => void): this;
     on(event: 'share', listener: (data: TikTokShareData) => void): this;
     on(event: 'error', listener: (error: Error) => void): this;
-    on(event: 'disconnect', listener: () => void): this;
+    on(event: 'disconnected', listener: () => void): this;
     on(event: string, listener: (...args: any[]) => void): this;
 
     once(event: 'member', listener: (data: TikTokMemberData) => void): this;

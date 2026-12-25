@@ -1,0 +1,153 @@
+@keyframes sl-chat-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sl-alert-in {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.92); }
+  65% { opacity: 1; transform: translateY(2px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sl-live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.shared-widget {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  color: #f3f6f8;
+  font-family: "Inter Variable", Inter, Arial, sans-serif;
+  font-size: var(--widget-font-size, 24px);
+}
+
+.shared-chat {
+  display: grid;
+  align-content: end;
+  gap: 6px;
+  background: transparent;
+}
+
+.shared-chat-message {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--widget-accent, #31c3a2);
+  border-radius: 0 4px 4px 0;
+  background: rgba(15, 22, 26, 0.9);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  font-size: 0.52em;
+  animation: sl-chat-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shared-chat-message b { color: var(--widget-accent, #31c3a2); font-weight: 700; }
+.shared-chat-message span { color: #e2e8f0; }
+.shared-chat-message.sample { opacity: 0.72; }
+
+.shared-donation {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 14px 16px;
+  border-left: 4px solid #31c3a2;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(16, 26, 30, 0.96), rgba(22, 34, 38, 0.96));
+  color: #f3f6f8;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  animation: sl-alert-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shared-donation-kicker {
+  font-size: 0.28em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #31c3a2;
+}
+.shared-donation b { font-size: 0.68em; font-weight: 700; }
+.shared-donation strong { font-size: 0.96em; color: #31c3a2; }
+.shared-donation span { font-size: 0.44em; color: #cbd5e1; }
+
+.shared-goal {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(15, 22, 26, 0.92);
+  border: 1px solid rgba(49, 195, 162, 0.28);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.shared-goal > div:first-child { display: flex; justify-content: space-between; font-size: 0.48em; font-weight: 600; }
+.shared-goal-track { height: 8px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.12); }
+.shared-goal-track i { display: block; width: var(--goal-progress, 0%); height: 100%; border-radius: 999px; background: var(--widget-accent, #31c3a2); transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.shared-event-list {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(15, 22, 26, 0.92);
+  border: 1px solid #2b3238;
+  font-size: 0.45em;
+}
+.shared-event-list > div { display: flex; justify-content: space-between; border-top: 1px solid #2b3238; padding-top: 5px; animation: sl-chat-in 200ms ease both; }
+.shared-event-list span { color: #94a3b8; }
+
+.shared-media {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(15, 22, 26, 0.92);
+  border: 1px solid #2b3238;
+  font-size: 0.5em;
+}
+.shared-media span { color: #94a3b8; }
+
+.shared-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(15, 22, 26, 0.92);
+  border: 1px solid #2b3238;
+  font-size: 0.56em;
+  font-weight: 600;
+}
+.shared-count i { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; animation: sl-live-pulse 1.8s ease-in-out infinite; }
+
+.shared-basic {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+  border-radius: 6px;
+  background: rgba(15, 22, 26, 0.88);
+  border: 1px dashed #334155;
+  font-size: 0.5em;
+}
+.shared-basic span { color: #94a3b8; font-size: 0.65em; }
+
+.shared-empty-outline {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border: 1px dashed rgba(49, 195, 162, 0.55);
+  border-radius: 4px;
+  background: rgba(15, 22, 26, 0.45);
+  text-align: center;
+  font-size: 12px;
+  overflow: hidden;
+}
+.shared-empty-outline b { color: #f1f3f5; font-size: 12px; font-weight: 600; }
+.shared-empty-outline span { color: #9ba1a8; font-size: 11px; }

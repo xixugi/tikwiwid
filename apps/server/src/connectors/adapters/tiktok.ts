@@ -1,573 +1,283 @@
-import { WebcastPushConnection as TikTokLiveConnection } from 'tiktok-live-connector';
-import { BaseConnector, ConnectionState, type ConnectorConfig, type ConnectorEvent } from '../base';
-import { getLogger } from '../../lib/logger';
-
-/**
- * Gift type discrimination from tiktok-live-connector library
- * giftType === 1 indicates a gift combo (streak ending)
- * giftType !== 1 indicates a single/regular gift
- * See: tiktok-live-connector library event data structure
- */
-const GIFT_TYPE_COMBO = 1;
+import { WebcastPushConnection as TikTokLiveConnection } from "tiktok-live-connector"
+import {
+  BaseConnector,
+  ConnectionState,
+  type ConnectorConfig,
+  type ConnectorEvent,
+} from "../base"
+import { normalizeTikTok, type LiveMessage } from "../tiktok-normalize"
 
 /**
  * TikTok LIVE specific event types
  */
 export enum TikTokEventType {
-  USER_JOIN = 'tiktok:user_join',
-  USER_LEAVE = 'tiktok:user_leave',
-  LIKE = 'tiktok:like',
-  CHAT = 'tiktok:chat',
-  GIFT = 'tiktok:gift',
-  GIFT_COMBO = 'tiktok:gift_combo',
-  FOLLOW = 'tiktok:follow',
-  SHARE = 'tiktok:share',
-  CONNECTION_STATE = 'tiktok:connection_state',
+  USER_JOIN = "tiktok:user_join",
+  USER_LEAVE = "tiktok:user_leave",
+  LIKE = "tiktok:like",
+  CHAT = "tiktok:chat",
+  GIFT = "tiktok:gift",
+  GIFT_COMBO = "tiktok:gift_combo",
+  FOLLOW = "tiktok:follow",
+  SHARE = "tiktok:share",
+  CONNECTION_STATE = "tiktok:connection_state",
 }
 
 /**
  * TikTok configuration interface
  */
 export interface TikTokConnectorConfig extends ConnectorConfig {
-  uniqueId: string;
-  sessionId?: string;
-  requestHeaders?: Record<string, string>;
-  clientName?: string;
-  clientVersion?: string;
+  uniqueId: string
+  onLive?: (message: LiveMessage) => Promise<void>
 }
 
 /**
  * User join event payload
  */
 export interface UserJoinPayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  profilePictureUrl?: string;
-  isFollower: boolean;
-  isModerator: boolean;
-  isNewUser: boolean;
+  userId: string
+  nickname: string
+  uniqueId: string
+  profilePictureUrl?: string
+  isFollower: boolean
+  isModerator: boolean
+  isNewUser: boolean
 }
 
 /**
  * Chat message payload
  */
 export interface ChatPayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  message: string;
-  profilePictureUrl?: string;
-  isModerator: boolean;
+  userId: string
+  nickname: string
+  uniqueId: string
+  message: string
+  profilePictureUrl?: string
+  isModerator: boolean
 }
 
 /**
  * Like event payload
  */
 export interface LikePayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  likeCount: number;
-  totalLikeCount?: number;
+  userId: string
+  nickname: string
+  uniqueId: string
+  likeCount: number
+  totalLikeCount?: number
 }
 
 /**
  * Gift event payload
  */
 export interface GiftPayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  giftId: number;
-  giftName: string;
-  giftCount: number;
-  diamondCost: number;
-  totalDiamondCost: number;
-  isStreakGift: boolean;
-  streakId?: string;
+  userId: string
+  nickname: string
+  uniqueId: string
+  giftId: number
+  giftName: string
+  giftCount: number
+  diamondCost: number
+  totalDiamondCost: number
+  isStreakGift: boolean
+  streakId?: string
 }
 
 /**
  * Gift combo payload (gift streak ending)
  */
 export interface GiftComboPayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  giftId: number;
-  giftName: string;
-  comboCount: number;
-  totalDiamondCost: number;
+  userId: string
+  nickname: string
+  uniqueId: string
+  giftId: number
+  giftName: string
+  comboCount: number
+  totalDiamondCost: number
 }
 
 /**
  * Follow event payload
  */
 export interface FollowPayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
-  profilePictureUrl?: string;
+  userId: string
+  nickname: string
+  uniqueId: string
+  profilePictureUrl?: string
 }
 
 /**
  * User leave event payload
  */
 export interface UserLeavePayload {
-  userId: string;
-  nickname: string;
-  uniqueId: string;
+  userId: string
+  nickname: string
+  uniqueId: string
 }
 
-/**
- * TikTok LIVE Connector
- * Connects to TikTok LIVE and normalizes events to unified format
- */
+type Client = InstanceType<typeof TikTokLiveConnection>
+
 export class TikTokConnector extends BaseConnector<
   TikTokConnectorConfig,
   ConnectorEvent
 > {
-  private connection: InstanceType<typeof TikTokLiveConnection> | null = null;
-  private connectionStartTime: number = 0;
+  private connection?: Client
+  private cancel?: () => void
 
   constructor(config: TikTokConnectorConfig) {
     super({
       enableAutoReconnect: true,
       reconnectStrategy: {
         initialDelayMs: 5000,
-        maxDelayMs: 60000,
+        maxDelayMs: 30000,
         backoffMultiplier: 2,
-        maxAttempts: 10,
+        maxAttempts: 3,
       },
-      eventBufferSize: 100,
-      debugLogging: config.debugLogging ?? false,
       ...config,
-    });
+    })
   }
 
-  /**
-   * Connect to TikTok LIVE
-   */
+  getConnectorName() {
+    return `TikTokConnector(${this.config.uniqueId})`
+  }
+
+  private detach() {
+    this.clearReconnectTimer()
+    const client = this.connection
+    this.connection = undefined
+    this.cancel?.()
+    this.cancel = undefined
+    if (!client) return
+    client.removeAllListeners()
+    // The SDK may emit an error after an in-flight handshake has been cancelled.
+    client.on("error", () => {})
+    client.disconnect()
+  }
+
+  private retry() {
+    const strategy = this.config.reconnectStrategy!
+    if (
+      !this.config.enableAutoReconnect ||
+      (strategy.maxAttempts !== null &&
+        this.status.reconnectAttempts >= strategy.maxAttempts)
+    ) {
+      this.setConnectionState(ConnectionState.ERROR)
+      return
+    }
+    const delay = Math.min(
+      strategy.maxDelayMs,
+      strategy.initialDelayMs *
+        strategy.backoffMultiplier ** this.status.reconnectAttempts,
+    )
+    this.status.reconnectAttempts++
+    this.setConnectionState(ConnectionState.RECONNECTING)
+    this.reconnectTimer = setTimeout(() => void this.connect(), delay)
+  }
+
   async connect(): Promise<void> {
-    const logger = getLogger();
-    
+    if (this.connection) return
+    const retrying =
+      this.status.connectionState === ConnectionState.RECONNECTING
+    this.clearReconnectTimer()
+    this.setConnectionState(
+      retrying ? ConnectionState.RECONNECTING : ConnectionState.CONNECTING,
+    )
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      this.setConnectionState(ConnectionState.CONNECTING);
-      logger.info('TikTok LIVE connector: attempting connection', {
-        uniqueId: this.config.uniqueId,
-        connector: 'tiktok',
-      });
-
-      this.connection = new TikTokLiveConnection({
-        uniqueId: this.config.uniqueId,
-        sessionId: this.config.sessionId,
-        requestHeaders: this.config.requestHeaders,
-        clientName: this.config.clientName,
-        clientVersion: this.config.clientVersion,
-      });
-
-      this.setupEventListeners();
-
-      await this.connection.connect();
-
-      this.connectionStartTime = Date.now();
-      this.setConnectionState(ConnectionState.CONNECTED);
-      logger.info('TikTok LIVE connector: connected successfully', {
-        uniqueId: this.config.uniqueId,
-        connector: 'tiktok',
-      });
-
-      // Emit connection state event
-      this.emitEvent({
-        type: TikTokEventType.CONNECTION_STATE,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload: {
-          state: ConnectionState.CONNECTED,
-          timestamp: this.connectionStartTime,
-        },
-      });
-    } catch (error) {
-      logger.error(
-        'TikTok LIVE connector: connection failed',
-        error instanceof Error ? error : new Error(String(error)),
-        {
-          uniqueId: this.config.uniqueId,
-          connector: 'tiktok',
+      const client = new TikTokLiveConnection(this.config.uniqueId, {
+        processInitialData: false,
+      })
+      this.connection = client
+      const cancelled = new Promise<null>((resolve) => {
+        this.cancel = () => resolve(null)
+      })
+      const lost = () => {
+        if (this.connection !== client) return
+        this.detach()
+        this.status.reason = "interrupted"
+        this.retry()
+      }
+      client.on("streamEnd", () => {
+        if (this.connection !== client) return
+        this.detach()
+        this.status.reason = "ended"
+        this.setConnectionState(ConnectionState.DISCONNECTED)
+      })
+      client.on("disconnected", lost)
+      client.on("error", () => {
+        // During the handshake connect() rejects with the provider's reason.
+        if (this.status.connectionState === ConnectionState.CONNECTED) lost()
+      })
+      const handshake = client.connect().then((state) => {
+        if (this.connection !== client) {
+          client.disconnect()
+          return null
         }
-      );
-
-      this.setError(error instanceof Error ? error : new Error(String(error)));
-      await this.scheduleReconnect();
-    }
-  }
-
-  /**
-   * Disconnect from TikTok LIVE
-   */
-  async disconnect(): Promise<void> {
-    // Get logger if available (may not be initialized during tests/cleanup)
-    let logger: ReturnType<typeof getLogger> | null = null;
-    let loggerError: Error | null = null;
-    
-    try {
-      logger = getLogger();
+        return state
+      })
+      const state = await Promise.race([
+        handshake,
+        cancelled,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), 14000)
+        }),
+      ])
+      if (!state || this.connection !== client) return
+      const room = String(state.roomId || this.config.uniqueId.toLowerCase())
+      for (const kind of ["chat", "gift", "roomUser"] as const) {
+        client.on(kind, (raw: unknown) => {
+          if (
+            this.connection !== client ||
+            this.status.connectionState !== ConnectionState.CONNECTED
+          )
+            return
+          const message = normalizeTikTok(kind, raw, room)
+          if (!message) return
+          const event = message.event
+          this.emitEvent({
+            type:
+              event.type === "chat"
+                ? TikTokEventType.CHAT
+                : event.type === "gift"
+                  ? TikTokEventType.GIFT
+                  : "tiktok:viewer_count",
+            source: "tiktok",
+            timestamp: event.timestamp,
+            payload: event,
+          })
+          void this.config.onLive?.(message).catch(() => {
+            if (this.connection !== client) return
+            this.detach()
+            this.status.reason = "unavailable"
+            this.setConnectionState(ConnectionState.ERROR)
+          })
+        })
+      }
+      this.status.reason = undefined
+      this.status.reconnectAttempts = 0
+      this.setConnectionState(ConnectionState.CONNECTED)
     } catch (error) {
-      // Logger not initialized, store the error but continue cleanup
-      loggerError = error instanceof Error ? error : new Error(String(error));
-    }
-
-    try {
-      this.setConnectionState(ConnectionState.DISCONNECTING);
-      this.clearReconnectTimer();
-
-      if (this.connection) {
-        await this.connection.disconnect();
-        this.connection = null;
-      }
-
-      this.setConnectionState(ConnectionState.DISCONNECTED);
-      
-      if (logger) {
-        logger.info('TikTok LIVE connector: disconnected successfully', {
-          uniqueId: this.config.uniqueId,
-          connector: 'tiktok',
-        });
-      }
-
-      // Emit disconnection event
-      this.emitEvent({
-        type: TikTokEventType.CONNECTION_STATE,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload: {
-          state: ConnectionState.DISCONNECTED,
-          uptime: this.connectionStartTime ? Date.now() - this.connectionStartTime : 0,
-        },
-      });
-    } catch (error) {
-      if (logger) {
-        logger.error(
-          'TikTok LIVE connector: disconnection error',
-          error instanceof Error ? error : new Error(String(error)),
-          {
-            uniqueId: this.config.uniqueId,
-            connector: 'tiktok',
-          }
-        );
-      } else if (loggerError) {
-        // Logger not available; at minimum log to console if we're in an error state
-        console.error(
-          'TikTok LIVE connector: disconnection error (logger unavailable)',
-          error
-        );
-      }
-
-      this.setError(error instanceof Error ? error : new Error(String(error)));
+      this.detach()
+      const text = error instanceof Error ? error.message : ""
+      this.status.reason = /live has ended/i.test(text)
+        ? "ended"
+        : /offline|not live/i.test(text)
+          ? "offline"
+          : "unavailable"
+      if (retrying && this.status.reason === "unavailable") this.retry()
+      else this.setConnectionState(ConnectionState.ERROR)
+    } finally {
+      clearTimeout(timer)
     }
   }
 
-  /**
-   * Setup event listeners on TikTok connection
-   * Wraps listener attachments with error handling to prevent connection state corruption
-   */
-  private setupEventListeners(): void {
-    if (!this.connection) {
-      return;
-    }
-
-    const logger = getLogger();
-    let listenerCount = 0;
-    let listenerErrors: Error[] = [];
-
-    // Helper to wrap event handlers with comprehensive error catching and escalation
-    const createEventHandler = (
-      eventName: string,
-      handler: (data: any) => void
-    ) => {
-      return (data: any) => {
-        try {
-          handler(data);
-        } catch (error) {
-          const err = error instanceof Error ? error : new Error(String(error));
-          logger.error(`TikTok: error processing ${eventName} event`, err, {
-            connector: 'tiktok',
-            eventName,
-          });
-          // Escalate handler errors to reconnect to prevent silent failures
-          listenerErrors.push(err);
-          if (listenerErrors.length >= 3) {
-            // Multiple handler errors indicate event processing is broken
-            logger.error('TikTok: multiple event handler errors, triggering reconnection', undefined, {
-              connector: 'tiktok',
-              errorCount: listenerErrors.length,
-            });
-            void this.scheduleReconnect();
-            listenerErrors = [];
-          }
-        }
-      };
-    };
-
-    // User join event
-    this.connection.on('member', createEventHandler('member', (data: any) => {
-      const payload: UserJoinPayload = {
-        userId: data.userId,
-        nickname: data.nickname,
-        uniqueId: data.uniqueId,
-        profilePictureUrl: data.profilePictureUrl,
-        isFollower: data.isFollower ?? false,
-        isModerator: data.isModerator ?? false,
-        isNewUser: data.isNewUser ?? false,
-      };
-
-      this.emitEvent({
-        type: TikTokEventType.USER_JOIN,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload,
-      });
-
-      logger.debug('TikTok member joined', {
-        userId: payload.userId,
-        nickname: payload.nickname,
-        connector: 'tiktok',
-      });
-    }));
-    listenerCount++;
-
-    // User leave event - capture departures for presence tracking
-    // The TikTok library emits 'memberUpdate' with field indicating member left
-    // or we listen for 'memberLeave' if available, or track via member count changes
-    this.connection.on('memberUpdate', createEventHandler('memberUpdate', (data: any) => {
-      // memberUpdate includes members who left; check if user has left the stream
-      if (data && typeof data === 'object') {
-        // If memberUpdate event structure indicates departure
-        const payload: UserLeavePayload = {
-          userId: data.userId,
-          nickname: data.nickname,
-          uniqueId: data.uniqueId,
-        };
-
-        this.emitEvent({
-          type: TikTokEventType.USER_LEAVE,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload,
-        });
-
-        logger.debug('TikTok member left', {
-          userId: payload.userId,
-          nickname: payload.nickname,
-          connector: 'tiktok',
-        });
-      }
-    }));
-    listenerCount++;
-
-    // Chat message event
-    this.connection.on('chat', createEventHandler('chat', (data: any) => {
-      const payload: ChatPayload = {
-        userId: data.userId,
-        nickname: data.nickname,
-        uniqueId: data.uniqueId,
-        message: data.comment,
-        profilePictureUrl: data.profilePictureUrl,
-        isModerator: data.isModerator ?? false,
-      };
-
-      this.emitEvent({
-        type: TikTokEventType.CHAT,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload,
-      });
-
-      logger.debug('TikTok chat message received', {
-        userId: payload.userId,
-        messageLength: payload.message.length,
-        connector: 'tiktok',
-      });
-    }));
-    listenerCount++;
-
-    // Like event
-    this.connection.on('like', createEventHandler('like', (data: any) => {
-      const payload: LikePayload = {
-        userId: data.userId,
-        nickname: data.nickname,
-        uniqueId: data.uniqueId,
-        likeCount: data.likeCount ?? 1,
-        totalLikeCount: data.totalLikeCount,
-      };
-
-      this.emitEvent({
-        type: TikTokEventType.LIKE,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload,
-      });
-
-      logger.debug('TikTok like received', {
-        userId: payload.userId,
-        likeCount: payload.likeCount,
-        connector: 'tiktok',
-      });
-    }));
-    listenerCount++;
-
-    // Gift event
-    this.connection.on('gift', createEventHandler('gift', (data: any) => {
-      const isCombo = data.giftType === GIFT_TYPE_COMBO;
-
-      const basePayload = {
-        userId: data.userId,
-        nickname: data.nickname,
-        uniqueId: data.uniqueId,
-        giftId: data.giftId,
-        giftName: data.giftName,
-        diamondCost: data.diamondCost ?? 0,
-      };
-
-      if (isCombo) {
-        const comboPayload: GiftComboPayload = {
-          ...basePayload,
-          comboCount: data.giftCount ?? 1,
-          totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
-        };
-
-        this.emitEvent({
-          type: TikTokEventType.GIFT_COMBO,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload: comboPayload,
-        });
-
-        logger.debug('TikTok gift combo completed', {
-          userId: comboPayload.userId,
-          giftName: comboPayload.giftName,
-          comboCount: comboPayload.comboCount,
-          totalCost: comboPayload.totalDiamondCost,
-          connector: 'tiktok',
-        });
-      } else {
-        const giftPayload: GiftPayload = {
-          ...basePayload,
-          giftCount: data.giftCount ?? 1,
-          totalDiamondCost: (data.diamondCost ?? 0) * (data.giftCount ?? 1),
-          isStreakGift: data.isStreakGift ?? false,
-          streakId: data.streakId,
-        };
-
-        this.emitEvent({
-          type: TikTokEventType.GIFT,
-          timestamp: Date.now(),
-          source: 'tiktok',
-          payload: giftPayload,
-        });
-
-        logger.debug('TikTok gift received', {
-          userId: giftPayload.userId,
-          giftName: giftPayload.giftName,
-          giftCount: giftPayload.giftCount,
-          totalCost: giftPayload.totalDiamondCost,
-          connector: 'tiktok',
-        });
-      }
-    }));
-    listenerCount++;
-
-    // Follow event
-    this.connection.on('follow', createEventHandler('follow', (data: any) => {
-      const payload: FollowPayload = {
-        userId: data.userId,
-        nickname: data.nickname,
-        uniqueId: data.uniqueId,
-        profilePictureUrl: data.profilePictureUrl,
-      };
-
-      this.emitEvent({
-        type: TikTokEventType.FOLLOW,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload,
-      });
-
-      logger.debug('TikTok follow event received', {
-        userId: payload.userId,
-        nickname: payload.nickname,
-        connector: 'tiktok',
-      });
-    }));
-    listenerCount++;
-
-    // Share event
-    this.connection.on('share', createEventHandler('share', (data: any) => {
-      this.emitEvent({
-        type: TikTokEventType.SHARE,
-        timestamp: Date.now(),
-        source: 'tiktok',
-        payload: {
-          userId: data.userId,
-          nickname: data.nickname,
-          uniqueId: data.uniqueId,
-        },
-      });
-
-      logger.debug('TikTok share event received', {
-        userId: data.userId,
-        connector: 'tiktok',
-      });
-    }));
-    listenerCount++;
-
-    // Error event
-    this.connection.on('error', (error: Error) => {
-      logger.error('TikTok connection error', error, {
-        uniqueId: this.config.uniqueId,
-        connector: 'tiktok',
-      });
-
-      this.setError(error);
-
-      // Schedule reconnection
-      void this.scheduleReconnect();
-    });
-
-    // Disconnect event
-    this.connection.on('disconnect', () => {
-      logger.info('TikTok connection disconnected', {
-        uniqueId: this.config.uniqueId,
-        connector: 'tiktok',
-      });
-
-      this.setConnectionState(ConnectionState.DISCONNECTED);
-
-      // Schedule reconnection if auto-reconnect is enabled
-      if (this.config.enableAutoReconnect) {
-        void this.scheduleReconnect();
-      }
-    });
-
-    logger.debug('TikTok: event listeners attached', {
-      connector: 'tiktok',
-      listenerCount,
-    });
+  async disconnect() {
+    this.detach()
+    this.status.reason = undefined
+    this.status.reconnectAttempts = 0
+    this.setConnectionState(ConnectionState.DISCONNECTED)
   }
-
-  /**
-   * Get connector name for logging
-   */
-  getConnectorName(): string {
-    return `TikTokConnector(${this.config.uniqueId})`;
-  }
-
-  /**
-   * Override destroy to properly clean up TikTok connection
-   */
-  override destroy(): void {
-    void this.disconnect();
-    super.destroy();
+  override destroy() {
+    void this.disconnect()
+    super.destroy()
   }
 }

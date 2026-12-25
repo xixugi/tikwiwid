@@ -1,37 +1,11 @@
-import OBSWebSocket from 'obs-websocket-js';
+import { ObsControls } from "../obs-controls"
+import OBSWebSocket from 'obs-websocket-js/json';
 import { BaseConnector, ConnectionState, type ConnectorConfig, type ConnectorEvent } from '../base';
 import { getLogger } from '../../lib/logger';
-
-/**
- * Type stubs for obs-websocket-js v5 API calls that lack proper TypeScript definitions.
- * These ensure type safety when calling OBS RPC methods with specific parameter contracts.
- */
-interface ObsRpcRequest<T = Record<string, unknown>> {
-  __request: T;
-}
 
 interface SetCurrentSceneTransitionRequest {
   transitionName?: string;
   transitionDuration?: number;
-}
-
-interface SetSceneItemEnableStateRequest {
-  sceneName: string;
-  sceneItemId: number;
-  sceneItemEnabled: boolean;
-}
-
-interface GetSceneItemListRequest {
-  sceneName: string;
-}
-
-interface SetSourceSettingsRequest {
-  sourceName: string;
-  sourceSettings: Record<string, unknown>;
-}
-
-interface TriggerStudioModeTransitionRequest {
-  // No parameters required
 }
 
 /**
@@ -139,6 +113,11 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
   private obsVersion: string | null = null;
   private activeScene: string | null = null;
 
+  get controls() {
+    return this.obs && this.status.connectionState === ConnectionState.CONNECTED
+      ? new ObsControls(this.obs, scene => { this.activeScene = scene; }) : undefined;
+  }
+
   constructor(config: ObsConnectorConfig) {
     super({
       enableAutoReconnect: true,
@@ -206,9 +185,10 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
         },
       });
     } catch (error) {
+      if (!this.obs && this.status.connectionState === ConnectionState.DISCONNECTED) return;
       logger.error(
         'OBS Studio connector: connection failed',
-        error instanceof Error ? error : new Error(String(error)),
+        new Error('OBS connection failed'),
         {
           host: this.config.host,
           port: this.config.port,
@@ -268,7 +248,7 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
       if (logger) {
         logger.error(
           'OBS Studio connector: disconnection error',
-          error instanceof Error ? error : new Error(String(error)),
+          new Error('OBS disconnect failed'),
           {
             host: this.config.host,
             port: this.config.port,
@@ -442,7 +422,8 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
 
     // Connection error
     this.obs.on('ConnectionError', createEventHandler('ConnectionError', (error: any) => {
-      logger.error('OBS: connection error', error instanceof Error ? error : new Error(String(error)), {
+      if (!this.obs) return;
+      logger.error('OBS: connection error', new Error('OBS unavailable'), {
         connector: 'obs',
       });
       this.setError(new Error(`OBS WebSocket error: ${error}`));
@@ -455,6 +436,7 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
         connector: 'obs',
       });
       if (this.status.connectionState === ConnectionState.CONNECTED) {
+        this.setConnectionState(ConnectionState.DISCONNECTED);
         void this.scheduleReconnect();
       }
     }));
@@ -547,7 +529,7 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
       const targetVisible = command.visible !== undefined ? command.visible : !item.sceneItemEnabled;
 
       // Set scene item enable state
-      await (this.obs.call as any)('SetSceneItemEnableState', {
+      await this.obs.call('SetSceneItemEnabled', {
         sceneName: command.sceneName,
         sceneItemId: item.sceneItemId,
         sceneItemEnabled: targetVisible,
@@ -584,15 +566,10 @@ export class ObsConnector extends BaseConnector<ObsConnectorConfig, ConnectorEve
         connector: 'obs',
       });
 
-      // Update text source directly using SetSourceSettings
-      // For GDI Text and Text (Freetype2), the property is 'text'
-      const sourceSettings: Record<string, unknown> = {
-        text: command.text,
-      };
-
-      await (this.obs.call as any)('SetSourceSettings', {
-        sourceName: command.sourceName,
-        sourceSettings: sourceSettings,
+      await this.obs.call('SetInputSettings', {
+        inputName: command.sourceName,
+        inputSettings: {text: command.text},
+        overlay: true,
       });
     } catch (error) {
       const logger = getLogger();
