@@ -1,7 +1,7 @@
 import { useRef, useState, useMemo } from 'react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSourceIntegration } from '../../hooks/useSourceIntegration';
-import { useWidgetRenderer, getWidgetPreview } from '../../hooks/useWidgetRenderer';
+import { getWidgetPreview } from '../../hooks/useWidgetRenderer';
 import type { WorkspaceItem } from '../../stores/workspaceStore';
 import './sourced-canvas.css';
 
@@ -66,230 +66,6 @@ export function SourcedCanvas({
     store.deselectAll();
   };
 
-  // Render item based on source type
-  const renderItem = (item: WorkspaceItem, source: any, widget: any) => {
-    const { renderer, transformStyle } = useWidgetRenderer(item, source, [
-      ...(widget ? [widget] : []),
-    ]);
-
-    if (!renderer) return null;
-
-    const isSelected = selectedItemIds.includes(item.id);
-    const isHovered = hoveredItemId === item.id;
-
-    let content: React.ReactNode = null;
-
-    switch (renderer.type) {
-      case 'text':
-        content = (
-          <div
-            style={{
-              fontSize: renderer.fontSize,
-              color: renderer.color,
-              fontFamily: renderer.fontFamily,
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              wordWrap: 'break-word',
-            }}
-          >
-            {renderer.content}
-          </div>
-        );
-        break;
-
-      case 'image':
-        content = (
-          <img
-            src={renderer.src}
-            alt="source"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-            }}
-          />
-        );
-        break;
-
-      case 'video':
-        content = (
-          <video
-            src={renderer.src}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-            }}
-            loop={renderer.loop}
-            controls
-          />
-        );
-        break;
-
-      case 'camera':
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              backgroundColor: '#000',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#a1a1a8',
-              fontSize: '12px',
-            }}
-          >
-            Camera: {renderer.mediaStream}
-          </div>
-        );
-        break;
-
-      case 'screen':
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              backgroundColor: '#000',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#a1a1a8',
-              fontSize: '12px',
-            }}
-          >
-            Screen Capture
-          </div>
-        );
-        break;
-
-      case 'color':
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              backgroundColor: renderer.color,
-            }}
-          />
-        );
-        break;
-
-      case 'shape':
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              backgroundColor: renderer.fillColor,
-              borderRadius: renderer.shapeType === 'circle' ? '50%' : '0',
-            }}
-          />
-        );
-        break;
-
-      case 'widget':
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-            }}
-          >
-            {getWidgetPreview(renderer.widgetKind, renderer.widgetConfig)}
-          </div>
-        );
-        break;
-
-      case 'browser':
-        content = (
-          <iframe
-            src={renderer.url}
-            style={{
-              width: '100%',
-              height: '100%',
-              border: 'none',
-            }}
-          />
-        );
-        break;
-
-      default:
-        content = (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              backgroundColor: '#1a1a1c',
-              border: '1px solid #303034',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#68686f',
-              fontSize: '12px',
-            }}
-          >
-            {renderer.type}
-          </div>
-        );
-    }
-
-    return (
-      <div
-        key={item.id}
-        className={`canvas-item ${isSelected ? 'selected' : ''} ${isHovered ? 'hovered' : ''}`}
-        style={{
-          position: 'absolute',
-          left: `${item.x}px`,
-          top: `${item.y}px`,
-          width: `${item.width}px`,
-          height: `${item.height}px`,
-          ...transformStyle,
-          cursor: 'pointer',
-          border: isSelected ? '2px solid #32b89a' : '1px solid transparent',
-          borderRadius: '4px',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => handleItemClick(item.id, e)}
-        onMouseEnter={() => setHoveredItemId(item.id)}
-        onMouseLeave={() => setHoveredItemId(null)}
-      >
-        {content}
-
-        {/* Selection indicator */}
-        {isSelected && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              border: '2px solid #32b89a',
-              borderRadius: '4px',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
-
-        {/* Hover indicator */}
-        {isHovered && !isSelected && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              border: '1px solid rgba(50, 184, 154, 0.5)',
-              borderRadius: '4px',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
-      </div>
-    );
-  };
-
   if (!scene) {
     return (
       <div className="sourced-canvas-error">
@@ -316,9 +92,224 @@ export function SourcedCanvas({
           transformOrigin: 'top left',
         }}
       >
-        {itemsWithSources.map(({ item, source }: { item: WorkspaceItem; source: any }) =>
-          renderItem(item, source, store.widgets.find((w) => w.id === item.id))
-        )}
+        {itemsWithSources.map(({ item, source }) => {
+          if (!source) return null;
+
+          const isSelected = selectedItemIds.includes(item.id);
+          const isHovered = hoveredItemId === item.id;
+
+          // Render based on source kind
+          let content: React.ReactNode = null;
+
+          switch (source.kind) {
+            case 'text':
+              const textConfig = source.config as any;
+              content = (
+                <div
+                  style={{
+                    fontSize: textConfig.fontSize,
+                    color: textConfig.fontColor,
+                    fontFamily: textConfig.fontFamily || 'Arial',
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    wordWrap: 'break-word',
+                  }}
+                >
+                  {textConfig.content}
+                </div>
+              );
+              break;
+
+            case 'image':
+              const imageConfig = source.config as any;
+              content = (
+                <img
+                  src={imageConfig.filePath}
+                  alt={source.name}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                  }}
+                />
+              );
+              break;
+
+            case 'video':
+              const videoConfig = source.config as any;
+              content = (
+                <video
+                  src={videoConfig.filePath}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                  }}
+                  loop={videoConfig.loop}
+                  controls
+                />
+              );
+              break;
+
+            case 'camera':
+              content = (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: '#000',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#a1a1a8',
+                    fontSize: '12px',
+                  }}
+                >
+                  Camera: {(source.config as any).deviceId}
+                </div>
+              );
+              break;
+
+            case 'screen':
+              content = (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: '#000',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#a1a1a8',
+                    fontSize: '12px',
+                  }}
+                >
+                  Screen Capture
+                </div>
+              );
+              break;
+
+            case 'color':
+              const colorConfig = source.config as any;
+              content = (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: colorConfig.color,
+                  }}
+                />
+              );
+              break;
+
+            case 'shape':
+              const shapeConfig = source.config as any;
+              content = (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: shapeConfig.fillColor,
+                    borderRadius: shapeConfig.shapeType === 'circle' ? '50%' : '0',
+                  }}
+                />
+              );
+              break;
+
+            case 'widget':
+              content = getWidgetPreview((source.config as any).widgetKind, {});
+              break;
+
+            case 'browser':
+              const browserConfig = source.config as any;
+              content = (
+                <iframe
+                  src={browserConfig.url}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: 'none',
+                  }}
+                />
+              );
+              break;
+
+            default:
+              content = (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    backgroundColor: '#1a1a1c',
+                    border: '1px solid #303034',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#68686f',
+                    fontSize: '12px',
+                  }}
+                >
+                  {source.kind}
+                </div>
+              );
+          }
+
+          return (
+            <div
+              key={item.id}
+              className={`canvas-item ${isSelected ? 'selected' : ''} ${isHovered ? 'hovered' : ''}`}
+              style={{
+                position: 'absolute',
+                left: `${item.x}px`,
+                top: `${item.y}px`,
+                width: `${item.width}px`,
+                height: `${item.height}px`,
+                transform: `rotate(${item.rotation}deg)`,
+                opacity: item.opacity,
+                visibility: item.visible ? 'visible' : 'hidden',
+                cursor: 'pointer',
+                border: isSelected ? '2px solid #32b89a' : '1px solid transparent',
+                borderRadius: '4px',
+                overflow: 'hidden',
+              }}
+              onClick={(e) => handleItemClick(item.id, e)}
+              onMouseEnter={() => setHoveredItemId(item.id)}
+              onMouseLeave={() => setHoveredItemId(null)}
+            >
+              {content}
+
+              {/* Selection indicator */}
+              {isSelected && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    border: '2px solid #32b89a',
+                    borderRadius: '4px',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+
+              {/* Hover indicator */}
+              {isHovered && !isSelected && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    border: '1px solid rgba(50, 184, 154, 0.5)',
+                    borderRadius: '4px',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
 
         {/* Empty state */}
         {itemsWithSources.length === 0 && (
