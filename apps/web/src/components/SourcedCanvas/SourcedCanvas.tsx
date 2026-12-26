@@ -2,7 +2,6 @@ import { useRef, useState, useMemo } from 'react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSourceIntegration } from '../../hooks/useSourceIntegration';
 import { getWidgetPreview } from '../../hooks/useWidgetRenderer';
-import type { WorkspaceItem } from '../../stores/workspaceStore';
 import './sourced-canvas.css';
 
 interface SourcedCanvasProps {
