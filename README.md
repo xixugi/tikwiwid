@@ -59,3 +59,25 @@ melewati normalisasi, validasi, SQLite, event bus, dan WebSocket yang sama.
 Integrasi memakai `tiktok-live-connector` 2.6.x. Library tersebut tidak resmi dan
 dapat berhenti bekerja bila TikTok mengubah sistemnya. Fase ini sengaja tidak
 menerima cookie TikTok, OAuth, atau API key signing dari frontend.
+
+## Fase 3 — Alert Box overlay
+
+Alert Box memakai URL:
+
+```text
+http://127.0.0.1:5174/?widget=alert&token=<overlay_token>
+```
+
+Token dibuat sekali dan disimpan sebagai setting `overlay_token` di
+`apps/server/data/tikwiwid.db`. Jalankan overlay dengan token yang sama agar
+koneksi WebSocket kanal overlay lolos autentikasi.
+
+Event Simulator `chat`, `gift`, `follow`, `share`, `join`, dan `donation` masuk
+ke queue FIFO server. Queue menahan event ketika belum ada Browser Source yang
+tersambung dan hanya mengirim alert berikutnya setelah alert aktif selesai.
+Koneksi overlay putus/tersambung ulang tidak mengirim ulang alert yang sedang
+aktif.
+
+Slice ini belum mencakup Chat Box, Goal Bar, editor widget, live preview,
+custom CSS, audio, atau TTS. Rendering visual langsung di OBS tetap perlu
+pemeriksaan manual dengan Browser Source berukuran canvas OBS.

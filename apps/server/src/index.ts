@@ -2,10 +2,11 @@ import fastifyCors from "@fastify/cors"
 import Fastify from "fastify"
 import { z } from "zod"
 import { randomBytes } from "node:crypto"
-import { appEventSchema } from "@tikwiwid/shared"
+import { appEventSchema, overlayPacketSchema } from "@tikwiwid/shared"
 import { TypedEventBus } from "./core/event-bus"
 import { createEventIngestor } from "./core/ingest-event"
 import { WsHub } from "./core/ws-hub"
+import { AlertQueue } from "./overlay/alert-queue"
 import { TikTokConnectionService } from "./connectors/tiktok/tiktok-connection-service"
 import { TikTokLiveSource } from "./connectors/tiktok/tiktok-live-source"
 import { getSetting, insertEvent, listEvents, setSetting } from "./db"
@@ -29,6 +30,12 @@ if (!existingToken) setSetting("overlay_token", overlayToken)
 const eventBus = new TypedEventBus()
 const ingestEvent = createEventIngestor(insertEvent, (event) => eventBus.publish(event))
 const wsHub = new WsHub(() => getSetting("overlay_token"))
+const alertQueue = new AlertQueue((command) =>
+  wsHub.broadcastPacket(
+    "overlay",
+    overlayPacketSchema.parse({ type: "overlay.alert", command }),
+  ),
+)
 const tiktokConnections = new TikTokConnectionService(new TikTokLiveSource(), {
   ingest: ingestEvent,
   initialUsername: getSetting("tiktok_username"),
@@ -36,8 +43,9 @@ const tiktokConnections = new TikTokConnectionService(new TikTokLiveSource(), {
 
 eventBus.subscribe(async (event) => {
   wsHub.broadcast("dashboard", event)
-  wsHub.broadcast("overlay", event)
+  alertQueue.enqueue(event)
 })
+wsHub.onOverlayConnect(() => alertQueue.resume())
 
 const app = Fastify({ logger: true })
 

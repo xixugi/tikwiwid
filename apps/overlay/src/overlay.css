@@ -1,47 +1,139 @@
-@import "tailwindcss";
-
 :root {
   font-family: "Inter Variable", sans-serif;
   background: transparent;
-  color: white;
+  color: #fff;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  overflow: hidden;
   background: transparent;
 }
 
 .overlay-shell {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: clamp(20px, 5vw, 64px);
 }
 
-.overlay-card {
+.alert-box {
+  position: relative;
+  width: min(520px, calc(100vw - 40px));
   display: grid;
-  gap: 4px;
-  min-width: 220px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 16px;
-  background: rgb(9 9 11 / 88%);
-  padding: 16px 18px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
-  text-transform: capitalize;
+  grid-template-columns: 6px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 18px;
+  background: rgb(10 10 12 / 94%);
+  box-shadow:
+    0 24px 70px rgb(0 0 0 / 40%),
+    0 2px 10px rgb(0 0 0 / 24%);
+  animation: alert-enter 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  isolation: isolate;
 }
 
-.overlay-kicker {
+.alert-accent {
+  background: #22c55e;
+}
+
+.alert-box[data-event-type="chat"] .alert-accent {
+  background: #38bdf8;
+}
+
+.alert-box[data-event-type="gift"] .alert-accent,
+.alert-box[data-event-type="donation"] .alert-accent {
+  background: #f59e0b;
+}
+
+.alert-content {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  padding: 22px 24px 25px;
+}
+
+.alert-content strong {
+  overflow-wrap: anywhere;
+  color: #fafafa;
+  font-size: clamp(20px, 3.5vw, 28px);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.alert-content p {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #d4d4d8;
+  font-size: clamp(14px, 2.5vw, 17px);
+  line-height: 1.45;
+}
+
+.alert-label {
   color: #a1a1aa;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
-.overlay-status {
-  color: #71717a;
-  font-size: 11px;
+.alert-duration {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: rgb(255 255 255 / 48%);
+  transform-origin: left;
+  animation: alert-duration linear both;
+}
+
+.alert-box-leaving {
+  animation: alert-leave 450ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.overlay-state,
+.overlay-connection {
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+  background: rgb(9 9 11 / 90%);
+  color: #d4d4d8;
+  font-size: 12px;
+  padding: 9px 13px;
+}
+
+@keyframes alert-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes alert-leave {
+  to {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+@keyframes alert-duration {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert-box,
+  .alert-duration {
+    animation: none;
+  }
 }

@@ -2,13 +2,15 @@ import { timingSafeEqual } from "node:crypto"
 import type { IncomingMessage } from "node:http"
 import type { Duplex } from "node:stream"
 import { WebSocket, WebSocketServer } from "ws"
-import type { AppEvent } from "@tikwiwid/shared"
+import type { AppEvent, OverlayPacket } from "@tikwiwid/shared"
 
 type Channel = "dashboard" | "overlay"
+type OverlayConnectHandler = () => void
 
 export class WsHub {
   private readonly server: WebSocketServer
   private readonly channels = new Map<Channel, Set<WebSocket>>()
+  private readonly overlayConnectHandlers = new Set<OverlayConnectHandler>()
 
   constructor(getOverlayToken: () => string | undefined) {
     this.channels.set("dashboard", new Set())
@@ -32,6 +34,9 @@ export class WsHub {
       this.channels.get(channel)?.add(socket)
       socket.on("close", () => this.channels.get(channel)?.delete(socket))
       socket.on("error", () => this.channels.get(channel)?.delete(socket))
+      if (channel === "overlay") {
+        for (const handler of this.overlayConnectHandlers) handler()
+      }
     })
   }
 
@@ -42,10 +47,32 @@ export class WsHub {
   }
 
   broadcast(channel: Channel, event: AppEvent): void {
-    const payload = JSON.stringify({ type: "event", event })
+    this.send(channel, { type: "event", event })
+  }
+
+  broadcastPacket(channel: Channel, packet: OverlayPacket): number {
+    return this.send(channel, packet)
+  }
+
+  onOverlayConnect(handler: OverlayConnectHandler): () => void {
+    this.overlayConnectHandlers.add(handler)
+    return () => this.overlayConnectHandlers.delete(handler)
+  }
+
+  clientCount(channel: Channel): number {
+    return this.channels.get(channel)?.size ?? 0
+  }
+
+  private send(channel: Channel, packet: unknown): number {
+    const payload = JSON.stringify(packet)
+    let recipients = 0
     for (const socket of this.channels.get(channel) ?? []) {
-      if (socket.readyState === WebSocket.OPEN) socket.send(payload)
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(payload)
+        recipients += 1
+      }
     }
+    return recipients
   }
 
   private getChannel(request: IncomingMessage): Channel | undefined {

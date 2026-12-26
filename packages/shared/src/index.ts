@@ -88,3 +88,19 @@ export const appEventSchema = z.discriminatedUnion("type", [
 ])
 
 export type AppEvent = z.infer<typeof appEventSchema>
+
+export const overlayAlertCommandSchema = z.object({
+  type: z.literal("alert"),
+  id: z.string().uuid(),
+  event: appEventSchema,
+  durationMs: z.number().int().min(1000).max(30000),
+})
+
+export type OverlayAlertCommand = z.infer<typeof overlayAlertCommandSchema>
+
+export const overlayPacketSchema = z.object({
+  type: z.literal("overlay.alert"),
+  command: overlayAlertCommandSchema,
+})
+
+export type OverlayPacket = z.infer<typeof overlayPacketSchema>
