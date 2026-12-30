@@ -5,6 +5,7 @@ import { defineConfig } from "vite"
 
 const backend = process.env.TIKWIWID_BACKEND || "http://127.0.0.1:3000"
 export default defineConfig({
+  envDir: resolve(import.meta.dirname, "../.."),
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {

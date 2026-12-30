@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto"
 import type { AppEvent } from "@tikwiwid/shared"
 
 let tempDir = ""
-let insertEvent: (event: AppEvent) => void
+let insertEvent: (event: AppEvent) => boolean
 let listEvents: (limit?: number) => AppEvent[]
 let closeDatabase: () => void
 
@@ -44,5 +44,19 @@ describe("event database", () => {
     expect(existsSync(join(tempDir, "tikwiwid.db"))).toBe(false)
 
     expect(listEvents(50)).toContainEqual(event)
+  })
+
+  it("mengabaikan event dengan ID duplikat", () => {
+    const event: AppEvent = {
+      id: randomUUID(),
+      source: "simulator",
+      type: "chat",
+      timestamp: Date.now(),
+      message: "Sekali saja",
+    }
+
+    expect(insertEvent(event)).toBe(true)
+    expect(insertEvent(event)).toBe(false)
+    expect(listEvents(50).filter((item) => item.id === event.id)).toHaveLength(1)
   })
 })

@@ -75,11 +75,38 @@ export const viewerCountEventSchema = baseEventSchema.extend({
   count: z.number().int().nonnegative(),
 })
 
+export const likeEventSchema = baseEventSchema.extend({
+  type: z.literal("like"),
+  count: z.number().int().positive(),
+})
+
+export const followEventSchema = baseEventSchema.extend({
+  type: z.literal("follow"),
+})
+
+export const shareEventSchema = baseEventSchema.extend({
+  type: z.literal("share"),
+})
+
+export const joinEventSchema = baseEventSchema.extend({
+  type: z.literal("join"),
+})
+
+export const streamStatusEventSchema = baseEventSchema.extend({
+  type: z.literal("stream_status"),
+  status: z.enum(["live", "ended"]),
+})
+
 export const appEventSchema = z.discriminatedUnion("type", [
   chatEventSchema,
   giftEventSchema,
   donationEventSchema,
   viewerCountEventSchema,
+  likeEventSchema,
+  followEventSchema,
+  shareEventSchema,
+  joinEventSchema,
+  streamStatusEventSchema,
 ])
 
 export type AppEvent = z.infer<typeof appEventSchema>

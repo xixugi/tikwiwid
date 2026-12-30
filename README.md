@@ -15,6 +15,9 @@ bun dev
 - Server: `http://127.0.0.1:3000`
 - Health check: `http://127.0.0.1:3000/health`
 
+URL server yang dipakai dashboard dapat diubah dengan `VITE_API_BASE_URL`.
+Nilai default-nya adalah `http://127.0.0.1:3000`.
+
 ## Fase 1 — event realtime
 
 - Publish event:

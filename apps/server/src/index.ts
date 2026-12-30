@@ -7,8 +7,9 @@ import fastifyCors from "@fastify/cors"
 import Fastify from "fastify"
 import { z } from "zod"
 import { randomBytes } from "node:crypto"
-import { appEventSchema } from "@tikwiwid/shared"
+import { appEventSchema, overlayPacketSchema } from "@tikwiwid/shared"
 import { TypedEventBus } from "./core/event-bus"
+import { createEventIngestor } from "./core/ingest-event"
 import { WsHub } from "./core/ws-hub"
 import { closeDatabase, getSetting, insertEvent, insertLiveEvent, listEvents, setSetting } from "./db"
 import { initializeDatabase, getDatabaseStats, checkDatabaseHealth } from "./db/migrate"
@@ -78,6 +79,7 @@ eventBus.subscribe(async (event) => {
     })
   }
 })
+wsHub.onOverlayConnect(() => alertQueue.resume())
 
 // Create Fastify instance dengan logger configuration
 export const app = Fastify({

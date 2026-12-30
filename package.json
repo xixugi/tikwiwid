@@ -12,7 +12,7 @@
     "build": "bun run --cwd packages/shared build && bun run --cwd apps/server build && bun run --cwd apps/web build && bun run --cwd apps/overlay build",
     "start": "bun run --cwd apps/server start",
     "lint": "eslint .",
-    "test": "bun run --cwd apps/server test",
+    "test": "bun run --cwd apps/server test && bun run --cwd apps/web test && bun run --cwd apps/overlay test",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "typecheck": "bun run --cwd packages/shared typecheck && bun run --cwd apps/server typecheck && bun run --cwd apps/web typecheck && bun run --cwd apps/overlay typecheck"
   },

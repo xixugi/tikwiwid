@@ -11,10 +11,12 @@ import {
 } from "@tikwiwid/shared"
 
 type Channel = "dashboard" | "overlay"
+type OverlayConnectHandler = () => void
 
 export class WsHub {
   private readonly server: WebSocketServer
   private readonly channels = new Map<Channel, Set<WebSocket>>()
+  private readonly overlayConnectHandlers = new Set<OverlayConnectHandler>()
 
   private healthy = true
 
@@ -66,6 +68,9 @@ export class WsHub {
       this.channels.get(channel)?.add(socket)
       socket.on("close", () => this.channels.get(channel)?.delete(socket))
       socket.on("error", () => this.channels.get(channel)?.delete(socket))
+      if (channel === "overlay") {
+        for (const handler of this.overlayConnectHandlers) handler()
+      }
     })
   }
 
@@ -136,6 +141,7 @@ export class WsHub {
       if (socket.readyState === WebSocket.OPEN && allow(socket))
         socket.send(payload)
     }
+    return recipients
   }
 
   private getChannel(request: IncomingMessage): Channel | undefined {
