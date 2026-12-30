@@ -60,8 +60,8 @@ export function appendEvent(events: AppEvent[], event: AppEvent): AppEvent[] {
 export function eventLabel(event: AppEvent): string {
   if (event.type === "chat") return event.message
   if (event.type === "gift") return `${event.gift.name} ×${event.count}`
-  if (event.type === "donation") return `${event.donorName} — Rp${event.amount.toLocaleString("id-ID")}`
-  if (event.type === "viewer_count") return `${event.count.toLocaleString("id-ID")} penonton`
+  if (event.type === "donation") return `${event.donorName} — ${event.currency} ${event.amount.toLocaleString("id-ID")}`
   if (event.type === "follow") return "Mulai mengikuti"
-  return "Mulai berlangganan"
+  if (event.type === "subscribe") return "Mulai berlangganan"
+  return `${event.count.toLocaleString("id-ID")} penonton`
 }

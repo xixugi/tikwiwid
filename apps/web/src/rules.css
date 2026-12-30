@@ -18,11 +18,11 @@
 .rules-page button,
 .rules-page input,
 .rules-page select {
-  border: 1px solid #383840;
+  border: 1px solid var(--line);
   padding: 9px 11px;
   border-radius: 8px;
-  background: #101014;
-  color: #eeeef4;
+  background: var(--carbon);
+  color: var(--paper);
   font: inherit;
   min-width: 0;
   max-width: 100%;
@@ -42,16 +42,17 @@
 }
 .rules-page button:hover,
 .rules-page button[aria-pressed="true"] {
-  background: #282039;
-  border-color: #9373dd;
+  background: var(--selected);
+  border-color: var(--lime);
 }
 .rules-page button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 .rules-page .primary {
-  background: #7139cc;
-  border-color: #8753de;
+  background: #e0fb80;
+  color: var(--carbon);
+  border-color: var(--lime);
   justify-content: center;
 }
 .rules-page aside button {
@@ -73,8 +74,8 @@
   color: #aaaabb;
 }
 .rule-editor {
-  border: 1px solid #303038;
-  background: #151519;
+  border: 1px solid var(--line);
+  background: var(--panel);
   border-radius: 14px;
   margin: 0;
   padding: 20px;
@@ -106,12 +107,12 @@
   gap: 6px;
 }
 .rules-page input {
-  accent-color: #9564ed;
+  accent-color: var(--lime);
 }
 .action-row,
 .rule-editor details {
   border-radius: 10px;
-  border: 1px solid #303038;
+  border: 1px solid var(--line);
   background: #1c1c22;
   padding: 13px;
 }
@@ -122,7 +123,7 @@
   font-weight: 600;
 }
 .rule-editor [role="status"] {
-  color: #bca5ff;
+  color: var(--lime);
 }
 .rule-editor [role="alert"] {
   color: #fda4af;

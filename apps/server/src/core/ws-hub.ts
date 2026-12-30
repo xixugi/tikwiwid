@@ -28,6 +28,7 @@ export class WsHub {
     getOverlayToken: () => string | undefined,
     private config: (kind: WidgetKind) => WidgetConfig = () =>
       defaultWidgetConfig,
+    composition?: (id:string)=>string | undefined,
   ) {
     this.channels.set("dashboard", new Set())
     this.channels.set("overlay", new Set())
@@ -63,7 +64,12 @@ export class WsHub {
           kind: kind.data,
           preview: params.get("preview") === "1",
         })
-        socket.send(this.configPacket(kind.data))
+        const id = params.get("composition")
+        if (id) {
+          const data = /^[a-f0-9-]{36}$/.test(id) ? composition?.(id) : null
+          if (!data) return socket.close(1008, "Composition unavailable")
+          socket.send(JSON.stringify({type:"composition",scene:JSON.parse(data)}))
+        } else socket.send(this.configPacket(kind.data))
       }
       this.channels.get(channel)?.add(socket)
       socket.on("close", () => this.channels.get(channel)?.delete(socket))
@@ -116,7 +122,7 @@ export class WsHub {
       const sub = this.subscriptions.get(socket)
       return (
         sub?.preview === (event.source === "simulator") &&
-        (sub.kind === "alert" || event.type === "chat")
+        (sub.kind !== "chat" || event.type === "chat")
       )
     })
   }

@@ -54,7 +54,7 @@ const overlayToken = existingToken ?? config.overlayToken
 if (!existingToken) setSetting("overlay_token", overlayToken)
 
 const eventBus = new TypedEventBus()
-const wsHub = new WsHub(() => getSetting("overlay_token"), readWidget)
+const wsHub = new WsHub(() => getSetting("overlay_token"), readWidget, id => getSetting("signal_"+id) ?? undefined)
 
 // Initialize ConnectorManager
 const connectorManager = new ConnectorManager(eventBus, {

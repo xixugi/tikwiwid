@@ -1,3 +1,4 @@
+import { snapshot } from "./signal"
 import { randomUUID } from "node:crypto"
 import type { FastifyInstance } from "fastify"
 import { desc, eq } from "drizzle-orm"
@@ -131,6 +132,13 @@ export function registerWidgets(
           .send({ error: "Periksa API_KEY atau akses dashboard lokal." })
       }
       reply.header("Cache-Control", "no-store")
+    })
+    routes.post("/api/signal/publish", async (req, reply) => {
+      const result = snapshot.safeParse(req.body)
+      if (!result.success) return reply.code(400).send({error:"Invalid composition"})
+      const id = randomUUID()
+      setSetting("signal_" + id, JSON.stringify(result.data))
+      return {id, token:getSetting("overlay_token")}
     })
     routes.post("/api/widgets/source", async () => ({
       token: getSetting("overlay_token"),

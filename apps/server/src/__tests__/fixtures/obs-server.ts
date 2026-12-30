@@ -9,6 +9,7 @@ export async function startObsFixture() {
   const calls: { requestType: string; requestData: Record<string, unknown> }[] =
     []
   const state = {
+    streaming:false,recording:false,
     scene: "Studio",
     visible: true,
     enabled: false,
@@ -28,6 +29,8 @@ export async function startObsFixture() {
       calls.push({ requestType, requestData })
       if (state.skip === requestType) return
       const replies: Record<string, unknown> = {
+        GetRecordStatus:{outputActive:state.recording},GetStreamStatus:{outputActive:state.streaming},
+        StartRecord:{},StopRecord:{},StartStream:{},StopStream:{},
         GetVersion: { obsVersion: "31.0.0" },
         GetCurrentProgramScene: { currentProgramSceneName: state.scene },
         GetSceneList: {
@@ -69,6 +72,8 @@ export async function startObsFixture() {
       }
       const result = requestType in replies && requestType !== state.fail
       if (result) {
+        if(requestType==="StartStream"||requestType==="StopStream")state.streaming=requestType==="StartStream"
+        if(requestType==="StartRecord"||requestType==="StopRecord")state.recording=requestType==="StartRecord"
         if (requestType === "SetCurrentProgramScene")
           state.scene = requestData.sceneName
         if (requestType === "SetSceneItemEnabled")

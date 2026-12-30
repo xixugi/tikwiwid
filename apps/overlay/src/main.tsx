@@ -1,3 +1,5 @@
+import {Output} from "./Output"
+import {Graphic} from "../../web/src/signal/Graphic"
 import "@fontsource-variable/inter"
 import "./overlay.css"
 import { appEventSchema, widgetKindSchema, widgetConfigSchema, type AppEvent, type WidgetConfig, type WidgetKind } from "@tikwiwid/shared"
@@ -111,7 +113,13 @@ function WidgetPreview({ kind, config, events }: { kind: WidgetKind; config?: Wi
 
   const alertEvent = events.find((event) => event.type === "donation" || event.type === "gift" || event.type === "follow" || event.type === "subscribe")
   const title = alertEvent ? eventName(alertEvent) : "Nara"
-  const text = alertEvent?.type === "donation" ? "baru saja berdonasi Rp50.000" : alertEvent?.type === "gift" ? "mengirim Rose ×5" : "baru saja mengikuti!"
+  const text = alertEvent?.type === "donation"
+    ? `baru saja berdonasi Rp${alertEvent.amount.toLocaleString("id-ID")}`
+    : alertEvent?.type === "gift"
+      ? `mengirim ${alertEvent.gift.name} ×${alertEvent.count}`
+      : alertEvent?.type === "subscribe"
+        ? "baru saja berlangganan!"
+        : "baru saja mengikuti!"
   return <div className="alert-card" style={{ "--accent": accent } as React.CSSProperties}><div className="alert-icon">✦</div><div><b>{title}</b><span>{text}</span></div></div>
 }
 
@@ -226,9 +234,10 @@ function Overlay() {
         "--widget-padding": `${effectiveConfig?.padding ?? (previewPadding || 12)}px`,
       } as React.CSSProperties}
     >
-      <WidgetPreview kind={kind} config={effectiveConfig} events={events} />
+      {preview&&<small style={{position:"absolute",top:8,left:8}}>TEST PREVIEW</small>}
+      {(!preview||effectiveConfig?.collection) ? <Graphic kind={kind} config={effectiveConfig} events={events} test={preview} animate/> : <WidgetPreview kind={kind} config={effectiveConfig} events={events} />}
     </main>
   )
 }
 
-createRoot(document.getElementById("root")!).render(<Overlay />)
+createRoot(document.getElementById("root")!).render(new URLSearchParams(location.search).has("composition")?<Output/>:<Overlay />)

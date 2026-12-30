@@ -1,211 +1,586 @@
-import { useEffect, useMemo, useState } from "react"
+import { memo, useRef, useEffect, useState } from "react"
+import { Grid2X2, List, Star, Search, Play, MoreHorizontal } from "lucide-react"
 import {
-  Copy,
-  ExternalLink,
-  Grid2X2,
-  List,
-  RefreshCw,
-  Save,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react"
-import { widgetKinds, widgetConfigSchema, type WidgetConfig, type WidgetKind } from "@tikwiwid/shared"
+  widgetKinds,
+  widgetConfigSchema,
+  defaultWidgetConfig,
+  eventSourceSchema,
+  type WidgetConfig,
+  type WidgetKind,
+  type EventSource,
+} from "@tikwiwid/shared"
+import { meta } from "./widgetCatalog"
+import { Graphic, defaults, LayerContent, layerStyle } from "./signal/Graphic"
+import { Controls } from "./signal/Controls"
+import { collections, accents, makeLayer, type Scene } from "./signal/model"
+import { insert, request, workspace, publish, type Instance, headers } from "./signal/workspace"
+import { updateSettings } from "./studioSettings"
+import { parseStudio } from "./studioRecovery"
+import { AlertQueue } from "./OperationalPages"
 
-const meta: Record<WidgetKind, { name: string; description: string; category: string }> = {
-  alert: { name: "Alert Box", description: "Follower, subscriber, gift and donations", category: "Alerts" },
-  chat: { name: "Chat Box", description: "Live platform chat", category: "Engagement" },
-  "event-list": { name: "Event List", description: "Chronological stream activity", category: "Engagement" },
-  "donation-goal": { name: "Donation Goal", description: "Donation progress", category: "Goals" },
-  "follower-goal": { name: "Follower Goal", description: "Follower target", category: "Goals" },
-  "subscriber-goal": { name: "Subscriber Goal", description: "Subscriber milestone", category: "Goals" },
-  "tip-jar": { name: "Donation Alert", description: "Donation notification", category: "Alerts" },
-  "stream-boss": { name: "Stream Boss", description: "Activity-driven boss battle", category: "Interactive" },
-  "media-share": { name: "Media Share", description: "Sound and video requests", category: "Media Share" },
-  polling: { name: "Polling", description: "Viewer voting", category: "Interactive" },
-  "viewer-count": { name: "Viewer Count", description: "Live viewer indicator", category: "Utilities" },
-  "sponsor-banner": { name: "Sponsor Banner", description: "Rotating partner identity", category: "Utilities" },
-  custom: { name: "Custom Widget", description: "HTML, CSS and JavaScript", category: "Custom Widgets" },
+const tabs = [
+  "Discover",
+  "My Widgets",
+  "Templates",
+  "Collections",
+  "Favorites",
+  "Recently Used",
+  "Custom Widgets",
+]
+function stored(key: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "[]")
+  } catch {
+    return []
+  }
 }
-
-const categories = ["All Widgets", "Alerts", "Engagement", "Goals", "Media Share", "Interactive", "Utilities", "Custom Widgets", "My Widgets"]
-const donationPresets = ["Classic Donation", "Minimal Typography", "Retro Arcade", "Manga Impact", "Broadcast Lower Third", "Pixel Art", "Editorial", "Custom Brand"]
-
-function headers(key: string) {
-  return { "Content-Type": "application/json", "X-Tikwiwid": "dashboard", ...(key ? { Authorization: "Bearer " + key } : {}) }
+function base(kind: WidgetKind, i = defaults[kind]): Instance {
+  return {
+    kind,
+    id: kind,
+    name: meta[kind].name,
+    config: { ...defaultWidgetConfig, collection: collections[i], accent: accents[i] },
+  }
 }
-
-function Thumbnail({ kind }: { kind: WidgetKind }) {
+const Thumbnail = memo(function Thumbnail({ entry }: { entry: Instance }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [visible, set] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(([item]) => set(item.isIntersecting), { rootMargin: "240px" })
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <div className={`asset-thumbnail thumbnail-${kind}`} aria-hidden="true">
-      {kind === "tip-jar" ? (
-        <div className="thumb-donation"><small>DONATION ALERT</small><b>{"{{donor.name}}"}</b><strong>{"{{amount}}"}</strong><span>{"{{message}}"}</span></div>
-      ) : kind === "media-share" ? (
-        <div className="thumb-media"><i /><div><b>Media Share</b><span>No media queued</span><em /></div></div>
-      ) : kind === "chat" ? (
-        <div className="thumb-chat"><p><b>Chat Box</b> Waiting for live messages</p></div>
-      ) : kind === "polling" ? (
-        <div className="thumb-poll"><b>Live Poll</b><i style={{ width: "0%" }} /><i style={{ width: "0%" }} /><i style={{ width: "0%" }} /></div>
-      ) : kind.includes("goal") ? (
-        <div className="thumb-goal"><small>{meta[kind].name}</small><b>0 / Target</b><i /></div>
-      ) : kind === "event-list" ? (
-        <div className="thumb-events"><p>Waiting for live events</p></div>
-      ) : (
-        <div className="thumb-basic"><i /><b>{meta[kind].name}</b><span>Static preview</span></div>
-      )}
+    <div ref={ref} className="sg-thumbnail">
+      {visible && <Graphic kind={entry.kind} config={entry.config} test />}
     </div>
   )
-}
-
-export function WidgetsPage() {
-  const [configs, setConfigs] = useState<Partial<Record<WidgetKind, WidgetConfig>>>({})
-  const [selected, setSelected] = useState<WidgetKind>("alert")
-  const [category, setCategory] = useState("All Widgets")
-  const [search, setSearch] = useState("")
-  const [view, setView] = useState<"grid" | "list">("grid")
-  const [key, setKey] = useState("")
-  const [token, setToken] = useState("")
-  const [requiresKey, setRequiresKey] = useState(false)
-  const [notice, setNotice] = useState("")
-  const [revision, setRevision] = useState(0)
-  const [inspectorTab, setInspectorTab] = useState<"content" | "appearance" | "animation">("content")
-
-  async function unlock(secret: string) {
-    const response = await fetch("/api/widgets/source", { method: "POST", headers: headers(secret), body: "{}" })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error)
-    setToken(result.token)
-  }
-
+})
+const templates = collections.flatMap((_, i) =>
+  widgetKinds.map((k) => ({ ...base(k, i), id: "template-" + i + "-" + k })),
+)
+export function WidgetsPage({
+  go,
+  alerts = false,
+}: {
+  go: (page: "Studio" | "Overlay Editor", id: string) => void
+  alerts?: boolean
+}) {
+  const [tab, setTab] = useState(tabs[0]),
+    [query, search] = useState(""),
+    [category, cat] = useState("All"),
+    [style, filter] = useState("All styles"),
+    [platform, provider] = useState("All providers"),
+    [sort, order] = useState("Curated")
+  const [list, toggle] = useState(false),
+    [items, load] = useState<Instance[]>([]),
+    [mine, saveMine] = useState<Instance[]>([]),
+    [selected, pick] = useState(base("alert")),
+    [notice, say] = useState("Loading library…"),
+    [busy, wait] = useState(false)
+  const [key, auth] = useState(""),
+    [protectedApi, secure] = useState(false),
+    [stars, favorite] = useState(() => stored("sg-stars")),
+    [recent, history] = useState(() => stored("sg-recent"))
+  const [background, bg] = useState("Grid"),
+    [custom, color] = useState("#33413c"),
+    [photo, image] = useState(""),
+    [scene, setScene] = useState<Scene>(),
+    [revision, replay] = useState(0),
+    [url, setUrl] = useState("")
+  const { kind, config: c } = selected
+  const [phase, stage] = useState("Ready")
   useEffect(() => {
-    let alive = true
-    fetch("/api/widgets").then(async (response) => {
-      const result = await response.json()
-      if (!alive) return
-      setConfigs(result.widgets)
-      setRequiresKey(result.requiresKey)
-      if (!result.requiresKey) void unlock("").catch(() => setNotice("Preview access unavailable"))
-    }).catch(() => alive && setNotice("Widget configuration could not be loaded"))
-    return () => { alive = false }
+    if (!revision) return
+    const enter = c.enterMs ?? 450,
+      total = c.durationMs,
+      leave = c.exitMs ?? 350,
+      delay = c.delay ?? 0
+    stage(delay ? "Delay" : "Entrance")
+    const ids = [
+      setTimeout(() => stage("Entrance"), delay),
+      setTimeout(() => stage("Hold"), delay + enter),
+      setTimeout(() => stage("Exit"), delay + Math.max(0, total - leave)),
+      setTimeout(() => stage("Ready"), delay + total),
+    ]
+    return () => ids.forEach(clearTimeout)
+  }, [revision, c.delay, c.durationMs, c.enterMs, c.exitMs])
+  useEffect(() => {
+    let active = true
+    Promise.all(
+      ["widgets", "widget-instances"].map(async (path) => {
+        const r = await fetch("/api/" + path)
+        if (!r.ok) throw Error()
+        return r.json()
+      }),
+    )
+      .then(([d, m]) => {
+        if (!active) return
+        const rows = widgetKinds.map((k) => {
+          const entry = base(k),
+            saved = d.widgets[k] ?? entry.config
+          return {
+            ...entry,
+            config: {
+              ...entry.config,
+              ...saved,
+              accent:
+                saved?.accent === defaultWidgetConfig.accent && !saved.collection
+                  ? entry.config.accent
+                  : saved.accent,
+            },
+          }
+        })
+        load(rows)
+        pick(rows[0])
+        secure(d.requiresKey)
+        saveMine(m.instances.filter((x: Instance) => x.id !== x.kind))
+        say("")
+      })
+      .catch(() => {
+        if (active) say("Library unavailable. Reload to retry.")
+      })
+    workspace()
+      .then((w) => {
+        if (active) setScene(w.scenes.find((s) => s.id === w.selectedScene))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [])
 
-  const filtered = useMemo(() => widgetKinds.filter((kind) => {
-    const matchesCategory = category === "All Widgets" || category === "My Widgets" || meta[kind].category === category
-    const query = `${meta[kind].name} ${meta[kind].description}`.toLowerCase()
-    return matchesCategory && query.includes(search.toLowerCase())
-  }), [category, search])
-
-  const config = configs[selected]
-  const overlayOrigin = import.meta.env.VITE_OVERLAY_ORIGIN || "http://127.0.0.1:5174"
-  const previewUrl = useMemo(() => {
-    const url = new URL("/overlay/", overlayOrigin)
-    url.search = new URLSearchParams({
-      widget: selected,
-      token,
-      preview: "1",
-      accent: config?.accent || "#36cfa0",
-      fontSize: String(config?.fontSize || 22),
-      durationMs: String(config?.durationMs || 5000),
-      preset: config?.preset || "",
-      background: config?.background || "",
-      textColor: config?.textColor || "",
-      radius: String(config?.radius ?? ""),
-      padding: String(config?.padding ?? ""),
-      entrance: config?.entrance || "fade",
-      exit: config?.exit || "fade",
-    }).toString()
-    return url.href
-  }, [selected, token, overlayOrigin, config])
-
-  async function save() {
-    if (!config || !widgetConfigSchema.safeParse(config).success) return setNotice("Check widget configuration")
-    const response = await fetch(`/api/widgets/${selected}`, { method: "PUT", headers: headers(key), body: JSON.stringify(config) })
-    setNotice(response.ok ? "Saved" : "Save failed")
+  const all = [...items, ...mine, ...templates]
+  const source =
+    tab === "My Widgets"
+      ? mine
+      : tab === "Favorites"
+        ? all.filter((x) => stars.includes(x.id))
+        : tab === "Recently Used"
+          ? recent.flatMap((id) => all.filter((x) => x.id === id))
+          : tab === "Custom Widgets"
+            ? [...mine, ...items].filter((x) => x.kind === "custom")
+            : tab === "Templates" || tab === "Collections"
+              ? templates
+              : items
+  const visible = source.filter(
+    (x) =>
+      (!alerts || ["alert", "tip-jar", "recent-supporter", "media-share"].includes(x.kind)) &&
+      (category === "All" || category === meta[x.kind].category) &&
+      (style === "All styles" || style === x.config.collection) &&
+      (platform === "All providers" ||
+        ((!x.config.providers?.length || x.config.providers.includes(platform as EventSource)) &&
+          (platform === "tiktok" ||
+            ["tip-jar", "donation-goal", "recent-supporter", "leaderboard", "alert", "event-list"].includes(
+              x.kind,
+            )))) &&
+      [x.name, x.config.collection, meta[x.kind].category]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  )
+  if (sort === "Name") visible.sort((a, b) => a.name.localeCompare(b.name))
+  const isMine = mine.some((x) => x.id === selected.id)
+  const patch = (v: Partial<WidgetConfig>) => pick({ ...selected, config: { ...c, ...v } })
+  function choose(x: Instance) {
+    pick(x)
+    say("")
+    setUrl("")
+    replay(0)
+    stage("Ready")
   }
-
-  async function copy() {
-    if (!token) return
-    const url = new URL(previewUrl)
-    for (const parameter of ["preview", "accent", "fontSize", "durationMs", "preset", "background", "textColor", "radius", "padding", "entrance", "exit"]) url.searchParams.delete(parameter)
-    try { await navigator.clipboard.writeText(url.href); setNotice("Browser Source URL copied") }
-    catch { setNotice(url.href) }
+  function star(id: string) {
+    const ids = stars.includes(id) ? stars.filter((x) => x !== id) : [...stars, id]
+    favorite(ids)
+    localStorage.setItem("sg-stars", JSON.stringify(ids))
   }
-
-  function update(patch: Partial<WidgetConfig>) {
-    if (!config) return
-    setConfigs((current) => ({ ...current, [selected]: { ...config, ...patch } }))
+  async function act(action: string) {
+    if (busy) return
+    wait(true)
+    say("")
+    try {
+      if (!widgetConfigSchema.safeParse(c).success) throw Error("Check URL and numeric fields")
+      if (action === "preset") {
+        await request("/api/widgets/" + kind, c, key, "PUT")
+        load(items.map((x) => (x.kind === kind ? { ...x, config: c } : x)))
+        say("Default saved")
+        return
+      }
+      if (action === "shared" && isMine) {
+        await request(
+          "/api/widget-instances/" + selected.id,
+          { name: selected.name, config: c },
+          key,
+          "PUT",
+        )
+        await updateSettings((data) => {
+          const w = parseStudio<Scene>(data.studio_local_state)
+          for (const s of w.scenes)
+            for (const l of s.sources) if (l.instanceId === selected.id) l.widgetConfig = c
+          return { studio_local_state: JSON.stringify(w) }
+        }, headers(key))
+        saveMine(mine.map((x) => (x.id === selected.id ? selected : x)))
+        say("Linked sources updated")
+        return
+      }
+      if (action === "publish") {
+        const layer = makeLayer({
+          kind: "widget",
+          widgetKind: kind,
+          widgetConfig: c,
+          id: selected.id,
+          name: selected.name,
+          category: "",
+          description: "",
+        })
+        setUrl(
+          await publish(
+            {
+              id: crypto.randomUUID(),
+              name: selected.name,
+              sources: [{ ...layer, x: 0, y: 0, width: 100, height: 100 }],
+            },
+            key,
+          ),
+        )
+        say("Browser source ready")
+        return
+      }
+      const linked = action === "link" && isMine
+      const name =
+        action === "save" ? window.prompt("Widget name", selected.name + " copy")?.trim() : selected.name
+      if (!name) return
+      const instance: Instance = linked
+        ? mine.find((x) => x.id === selected.id)!
+        : (await request("/api/widget-instances", { name, kind, config: c }, key)).instance
+      if (!linked) saveMine([instance, ...mine])
+      if (action === "save") {
+        choose(instance)
+        setTab("My Widgets")
+        return
+      }
+      const layer = makeLayer({
+        id: instance.id,
+        kind: "widget",
+        name: instance.name,
+        category: "",
+        description: "",
+        widgetKind: kind,
+        widgetConfig: instance.config,
+        instanceId: instance.id,
+      })
+      await insert(layer, key)
+      const ids = [selected.id, ...recent.filter((id) => id !== selected.id)].slice(0, 30)
+      history(ids)
+      localStorage.setItem("sg-recent", JSON.stringify(ids))
+      go(action === "studio" ? "Studio" : "Overlay Editor", layer.id)
+    } catch (error) {
+      say(error instanceof Error ? error.message : "Could not save")
+    } finally {
+      wait(false)
+    }
   }
-
+  const checker = background === "Grid" || background === "Scene"
   return (
-    <section className="asset-library">
-      <header className="asset-library-header">
-        <div><p>Widget Library</p><h1>Broadcast widgets</h1></div>
-        <div className="asset-actions"><button type="button" onClick={copy}><Copy size={15} />Copy source URL</button><button type="button" onClick={save} className="primary"><Save size={15} />Save</button></div>
+    <section className={"signal sg-library" + (alerts ? " sg-alerts" : "")}>
+      <header className="sg-bar">
+        <b className="sg-brand">{alerts ? "Alert Designer" : "Widget Library"}</b>
+        <label className="sg-search">
+          <Search size={15} />
+          <input placeholder="Search graphics" value={query} onChange={(e) => search(e.target.value)} />
+        </label>
+        <select aria-label="Provider" value={platform} onChange={(e) => provider(e.target.value)}>
+          {["All providers", ...eventSourceSchema.options.filter((v) => v !== "simulator")].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select aria-label="Style" value={style} onChange={(e) => filter(e.target.value)}>
+          {["All styles", ...collections].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select aria-label="Sort" value={sort} onChange={(e) => order(e.target.value)}>
+          <option>Curated</option>
+          <option>Name</option>
+        </select>
+        <button aria-label="Grid" aria-pressed={!list} onClick={() => toggle(false)}>
+          <Grid2X2 />
+        </button>
+        <button aria-label="List" aria-pressed={list} onClick={() => toggle(true)}>
+          <List />
+        </button>
       </header>
-
-      {requiresKey && <form className="asset-unlock" onSubmit={(event) => { event.preventDefault(); void unlock(key).catch(() => setNotice("API key invalid")) }}><input type="password" value={key} onChange={(event) => setKey(event.target.value)} placeholder="API key" /><button>Unlock preview</button></form>}
-
-      <div className="asset-browser">
-        <aside className="asset-categories">
-          <b>Collections</b>
-          {categories.map((item) => <button type="button" key={item} className={category === item ? "active" : ""} onClick={() => setCategory(item)}>{item}<span>{item === "All Widgets" ? widgetKinds.length : ""}</span></button>)}
-        </aside>
-
-        <div className="asset-content">
-          <div className="asset-toolbar">
-            <label className="asset-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search widgets" /></label>
-            <div className="view-toggle"><button type="button" className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} title="Grid view"><Grid2X2 size={15} /></button><button type="button" className={view === "list" ? "active" : ""} onClick={() => setView("list")} title="List view"><List size={15} /></button></div>
-          </div>
-          <div className={`asset-grid ${view}`}>
-            {filtered.map((kind) => (
-              <button type="button" key={kind} className={`asset-card${selected === kind ? " selected" : ""}`} onClick={() => setSelected(kind)}>
-                <Thumbnail kind={kind} />
-                <div className="asset-card-meta"><div><b>{meta[kind].name}</b><span>{meta[kind].category}</span></div><small>{configs[kind]?.enabled ? "Active" : "Inactive"}</small></div>
+      <aside className="sg-rail">
+        <h4>Library</h4>
+        {tabs.map((t) => (
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              setTab(t)
+              filter("All styles")
+              cat("All")
+              search("")
+            }}
+          >
+            {t}
+          </button>
+        ))}
+        <h4>{tab === "Collections" ? "Style families" : "Categories"}</h4>
+        {tab === "Collections"
+          ? collections.map((v, i) => (
+              <button key={v} onClick={() => filter(v)} aria-pressed={style === v}>
+                <i style={{ background: accents[i] }} />
+                {v}
+              </button>
+            ))
+          : [
+              "All",
+              ...new Set(
+                items
+                  .filter(
+                    (x) =>
+                      !alerts || ["alert", "tip-jar", "recent-supporter", "media-share"].includes(x.kind),
+                  )
+                  .map((x) => meta[x.kind].category),
+              ),
+            ].map((v) => (
+              <button key={v} onClick={() => cat(v)} aria-pressed={category === v}>
+                {v}
               </button>
             ))}
-          </div>
+      </aside>
+      <main className="sg-shelf">
+        <div className="sg-line">
+          <b>{tab}</b>
+          <small>{visible.length} GRAPHICS　/　TEST PREVIEWS</small>
         </div>
-
-        {config && (
-          <aside className="asset-inspector">
-            <div className="inspector-title"><div><span>{meta[selected].category}</span><h2>{meta[selected].name}</h2></div><label className="active-toggle"><input type="checkbox" checked={config.enabled} onChange={(event) => update({ enabled: event.target.checked })} /><i />Active</label></div>
-            <div className="asset-preview-toolbar"><span><i />Browser Source preview</span><button type="button" onClick={() => setRevision((value) => value + 1)} title="Reload preview"><RefreshCw size={14} /></button></div>
-            {token ? <iframe key={revision} title={`Preview ${meta[selected].name}`} src={previewUrl} /> : <div className="asset-preview-empty"><SlidersHorizontal /><span>Preview requires local widget access.</span></div>}
-            <div className="inspector-tabs">
-              <button type="button" className={inspectorTab === "content" ? "active" : ""} onClick={() => setInspectorTab("content")}>Content</button>
-              <button type="button" className={inspectorTab === "appearance" ? "active" : ""} onClick={() => setInspectorTab("appearance")}>Appearance</button>
-              <button type="button" className={inspectorTab === "animation" ? "active" : ""} onClick={() => setInspectorTab("animation")}>Animation</button>
+        {alerts && (
+          <section className="sg-designer">
+            <div className="sg-line">
+              <b>{selected.name}</b>
+              <small>TEST / {phase.toUpperCase()}</small>
+              <button onClick={() => replay((n) => n + 1)}>
+                <Play />
+                Play stages
+              </button>
             </div>
-            <div className="inspector-fields">
-              {inspectorTab === "content" && (selected === "tip-jar" || selected === "alert") && <label>Preset<select value={config.preset || donationPresets[0]} onChange={(event) => update({ preset: event.target.value })}>{donationPresets.map((preset) => <option key={preset}>{preset}</option>)}</select></label>}
-              {inspectorTab === "content" && selected === "media-share" && (
-                <>
-                  <label>Media type<select value={config.mediaType || "video"} onChange={(event) => update({ mediaType: event.target.value as "audio" | "video" })}><option value="video">Video</option><option value="audio">Audio</option></select></label>
-                  <label>Media URL<input type="url" value={config.mediaUrl || ""} onChange={(event) => update({ mediaUrl: event.target.value || undefined })} placeholder="https://…" /></label>
-                </>
-              )}
-              {inspectorTab === "appearance" && (
-                <>
-                  <label>Text size <output>{config.fontSize}px</output><input type="range" min={12} max={64} value={config.fontSize} onChange={(event) => update({ fontSize: Number(event.target.value) })} /></label>
-                  <label>Accent <input type="color" value={config.accent} onChange={(event) => update({ accent: event.target.value })} /></label>
-                  <label>Background <input type="color" value={config.background || "#17181b"} onChange={(event) => update({ background: event.target.value })} /></label>
-                  <label>Text color <input type="color" value={config.textColor || "#edeef0"} onChange={(event) => update({ textColor: event.target.value })} /></label>
-                  <label>Corner radius <output>{config.radius ?? 8}px</output><input type="range" min={0} max={32} value={config.radius ?? 8} onChange={(event) => update({ radius: Number(event.target.value) })} /></label>
-                  <label>Padding <output>{config.padding ?? 12}px</output><input type="range" min={0} max={48} value={config.padding ?? 12} onChange={(event) => update({ padding: Number(event.target.value) })} /></label>
-                </>
-              )}
-              {inspectorTab === "animation" && (
-                <>
-                  <label>Entrance<select value={config.entrance || "fade"} onChange={(event) => update({ entrance: event.target.value as "fade" | "slide" | "pop" })}><option value="fade">Fade</option><option value="slide">Slide</option><option value="pop">Pop</option></select></label>
-                  <label>Exit<select value={config.exit || "fade"} onChange={(event) => update({ exit: event.target.value as "fade" | "slide" })}><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
-                  {selected === "alert" && <label>Duration <span>{config.durationMs / 1000}s</span><input type="range" min={1000} max={60000} step={500} value={config.durationMs} onChange={(event) => update({ durationMs: Number(event.target.value) })} /></label>}
-                </>
-              )}
-              {inspectorTab === "content" && selected !== "tip-jar" && selected !== "alert" && selected !== "media-share" && <p className="inspector-empty">No content controls for this widget in the current preset.</p>}
+            <div className="sg-check sg-theatre">
+              <div
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  opacity: phase === "Exit" || phase === "Delay" ? 0 : 1,
+                  transition: "opacity " + (c.exitMs ?? 350) + "ms",
+                  transform: phase === "Exit" && c.exit === "slide" ? "translateX(35%)" : undefined,
+                }}
+              >
+                {phase !== "Delay" && (
+                  <Graphic key={revision} kind={kind} config={c} test animate={revision > 0} />
+                )}
+              </div>
             </div>
-            <div className="inspector-footer"><button type="button" onClick={copy}><Copy size={14} />Copy URL</button>{token && <a href={previewUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} />Open preview</a>}<small>{notice}</small></div>
-          </aside>
+            <div className="sg-stages">
+              {[
+                ["Entrance", c.enterMs ?? 450],
+                ["Hold", Math.max(0, c.durationMs - (c.enterMs ?? 450) - (c.exitMs ?? 350))],
+                ["Exit", c.exitMs ?? 350],
+              ].map(([label, ms]) => (
+                <div key={label} style={{ flexGrow: Number(ms) }} className={phase === label ? "on" : ""}>
+                  {label}　{ms}ms
+                </div>
+              ))}
+            </div>
+          </section>
         )}
-      </div>
+        {alerts && (
+          <details>
+            <summary>Alert queue</summary>
+            <AlertQueue />
+          </details>
+        )}
+        {!visible.length && <p>{notice || "No graphics here. Change filters or save a widget."}</p>}
+        <div className={"sg-cards" + (list ? " rows" : "")}>
+          {visible.map((x) => (
+            <article
+              key={x.id}
+              className={selected.id === x.id ? "chosen" : ""}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                choose(x)
+                e.currentTarget.querySelector("details")!.open = true
+              }}
+            >
+              <button className="sg-card" onClick={() => choose(x)}>
+                <Thumbnail entry={x} />
+                <div>
+                  <b>{x.name}</b>
+                  <small>
+                    {x.config.collection ?? "Custom"} / {meta[x.kind].category}
+                  </small>
+                  <small>
+                    {x.kind === "music"
+                      ? "Metadata unavailable"
+                      : x.kind === "custom"
+                        ? "HTML · CSS · JS"
+                        : x.config.providers?.length
+                          ? x.config.providers.join(" + ")
+                          : ["leaderboard", "recent-supporter", "tip-jar", "donation-goal"].includes(x.kind)
+                            ? "Donations · Webhook"
+                            : ["chat", "gift-goal", "viewer-count", "follower-goal"].includes(x.kind)
+                              ? "TikTok LIVE"
+                              : "Browser source"}{" "}
+                    {x.config.entrance ? " · ▶" : ""}
+                  </small>
+                </div>
+              </button>
+              <button
+                className="sg-star"
+                aria-label={"Favorite " + x.name}
+                aria-pressed={stars.includes(x.id)}
+                onClick={() => star(x.id)}
+              >
+                <Star fill={stars.includes(x.id) ? "currentColor" : "none"} />
+              </button>
+              <details className="sg-more">
+                <summary aria-label="Asset actions">
+                  <MoreHorizontal />
+                </summary>
+                <div>
+                  <button
+                    onClick={() => {
+                      choose(x)
+                      replay((n) => n + 1)
+                    }}
+                  >
+                    Test event
+                  </button>
+                  <button onClick={() => star(x.id)}>Toggle favorite</button>
+                </div>
+              </details>
+            </article>
+          ))}
+        </div>
+      </main>
+      <aside className="sg-inspect">
+        <div className="sg-line">
+          <b>{selected.name}</b>
+          <button onClick={() => replay((n) => n + 1)}>
+            <Play />
+            Test event
+          </button>
+        </div>
+        <div
+          className={"sg-large " + (checker ? "sg-check" : "")}
+          style={{
+            backgroundColor: checker ? undefined : background === "Custom" ? custom : background,
+            backgroundImage: background === "Photo" ? "url(" + photo + ")" : undefined,
+          }}
+        >
+          {background === "Scene" &&
+            scene?.sources.map((l, i) => (
+              <div key={l.id} style={{ ...layerStyle(l, 0, i), pointerEvents: "none" }}>
+                <LayerContent layer={l} index={i} time={0} test />
+              </div>
+            ))}
+          <Graphic key={revision} kind={kind} config={c} test animate={revision > 0} />
+          <small>TEST</small>
+        </div>
+        <div className="sg-line">
+          <select aria-label="Preview background" value={background} onChange={(e) => bg(e.target.value)}>
+            {["Grid", "Black", "White", "Custom", "Photo", "Scene"].map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </select>
+          {background === "Custom" && (
+            <input type="color" value={custom} onChange={(e) => color(e.target.value)} />
+          )}
+          {background === "Photo" && (
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) {
+                  URL.revokeObjectURL(photo)
+                  image(URL.createObjectURL(f))
+                }
+              }}
+            />
+          )}
+          <button onClick={() => pick({ ...selected, config: base(kind).config })}>Reset</button>
+        </div>
+        <div className="sg-actions">
+          <button disabled={busy} className="primary" onClick={() => act("overlay")}>
+            Add to Overlay
+          </button>
+          <button disabled={busy} onClick={() => act("studio")}>
+            Add to Studio
+          </button>
+        </div>
+        <small>{scene?.name ?? "Active scene"}　/　Independent copy</small>
+        {protectedApi && (
+          <label>
+            API key
+            <input type="password" value={key} onChange={(e) => auth(e.target.value)} />
+          </label>
+        )}
+        <div role="status">{notice}</div>
+        {url && (
+          <div>
+            <label>
+              OBS URL
+              <input readOnly value={url} onFocus={(e) => e.target.select()} />
+            </label>
+            <button
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(url)
+                  .then(() => say("URL copied"))
+                  .catch(() => say("Select the URL to copy"))
+              }
+            >
+              Copy URL
+            </button>
+            <a href={url} target="_blank" rel="noreferrer">
+              Open output
+            </a>
+          </div>
+        )}
+        <Controls kind={kind} config={c} patch={patch} />
+        <div className="sg-wrap">
+          <button onClick={() => act("save")}>Save as custom widget</button>
+          <button onClick={() => act("preset")}>Save default</button>
+          <button onClick={() => act("publish")}>Publish browser source</button>
+          {isMine && (
+            <>
+              <button
+                onClick={async () => {
+                  if (
+                    !window.confirm("Remove this saved widget? Existing layers keep their configuration.")
+                  )
+                    return
+                  try {
+                    const r = await fetch("/api/widget-instances/" + selected.id, {
+                      method: "DELETE",
+                      headers: headers(key),
+                    })
+                    if (!r.ok) throw Error()
+                    saveMine(mine.filter((x) => x.id !== selected.id))
+                    choose(items[0])
+                  } catch {
+                    say("Could not remove widget")
+                  }
+                }}
+              >
+                Delete saved widget
+              </button>
+              <button onClick={() => act("shared")}>Update all linked sources</button>
+              <button onClick={() => act("link")}>Link saved version to overlay</button>
+            </>
+          )}
+        </div>
+      </aside>
     </section>
   )
 }

@@ -5,19 +5,57 @@ import { z } from "zod"
 export const obsName = z.string().min(1).max(512)
 export type ObsName = z.infer<typeof obsName>
 
-export const obsActionSchema = z.any()
-export type ObsAction = any
+const obsTarget = {
+  sceneName: obsName,
+  sourceName: obsName,
+  sceneItemId: z.number().int().nonnegative(),
+}
+
+const obsRuleActions = [
+  z.strictObject({ type: z.literal("switchScene"), sceneName: obsName }),
+  z.strictObject({
+    type: z.literal("setSourceVisibility"),
+    ...obsTarget,
+    visible: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal("setText"),
+    ...obsTarget,
+    text: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal("setFilterEnabled"),
+    ...obsTarget,
+    filterName: obsName,
+    enabled: z.boolean(),
+  }),
+] as const
+
+export const obsActionSchema = z.discriminatedUnion("type", [
+  ...obsRuleActions,
+  z.strictObject({
+    type: z.literal("transition"),
+    transitionName: obsName,
+    durationMs: z.number().int().nonnegative().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("triggerHotkey"),
+    hotkeyName: obsName,
+    confirmed: z.literal(true),
+  }),
+])
+export type ObsAction = z.infer<typeof obsActionSchema>
 
 export interface ObsSource {
-  sourceId: number
+  sceneItemId: number
   sourceName: string
-  sourceType: string
+  visible: boolean
+  isText: boolean
 }
 
 export interface ObsFilter {
-  filterIndex: number
   filterName: string
-  filterEnabled: boolean
+  enabled: boolean
 }
 
 // ============ Events ============
@@ -107,6 +145,7 @@ export const appEventSchema = z.discriminatedUnion("type", [
   shareEventSchema,
   joinEventSchema,
   streamStatusEventSchema,
+  baseEventSchema.extend({ type: z.literal("subscribe") }),
 ])
 
 export type AppEvent = z.infer<typeof appEventSchema>
@@ -120,9 +159,9 @@ export const ruleTriggerSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("gift"),
-    giftName: z.string().min(1).max(100),
-    minCount: z.number().int().nonnegative().default(1),
-    minDiamonds: z.number().int().nonnegative().default(0),
+    giftName: z.string().min(1).max(100).optional(),
+    minCount: z.number().int().nonnegative().optional(),
+    minDiamonds: z.number().int().nonnegative().optional(),
   }),
   z.strictObject({
     type: z.literal("donation"),
@@ -148,34 +187,7 @@ export const ruleActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("chime"),
   }),
-  z.strictObject({
-    type: z.literal("obs_scene"),
-    sceneName: z.string(),
-  }),
-  z.strictObject({
-    type: z.literal("obs_recording"),
-    action: z.enum(["start", "stop", "pause", "resume"]),
-  }),
-  z.strictObject({
-    type: z.literal("obs_streaming"),
-    action: z.enum(["start", "stop"]),
-  }),
-  z.strictObject({
-    type: z.literal("obs_source_visibility"),
-    sourceName: z.string(),
-    visible: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal("setText"),
-    sourceName: z.string(),
-    text: z.string(),
-  }),
-  z.strictObject({
-    type: z.literal("setFilterEnabled"),
-    sourceName: z.string(),
-    filterName: z.string(),
-    enabled: z.boolean(),
-  }),
+  ...obsRuleActions,
   z.strictObject({
     type: z.literal("delay"),
     ms: z.number().int(),
@@ -268,7 +280,13 @@ export type ConnectionView = {
   reason?: LiveReason
   lastDonationAt?: number
   id: Service
+  username?: string
+  host?: string
+  port?: number
+  hasSecret: boolean
   state:
+    | "configured"
+    | "unconfigured"
     | "connected"
     | "disconnected"
     | "connecting"
@@ -295,6 +313,10 @@ export const widgetKinds = [
   "polling",
   "viewer-count",
   "sponsor-banner",
+  "music",
+  "leaderboard",
+  "gift-goal",
+  "recent-supporter",
   "custom",
 ] as const
 export const widgetKindSchema = z.enum(widgetKinds)
@@ -306,6 +328,20 @@ export const widgetConfigSchema = z.strictObject({
   fontSize: z.number().int().min(12).max(64),
   durationMs: z.number().int().min(1000).max(60000),
   maxMessages: z.number().int().min(1).max(30),
+  collection: z.enum(["Signal","Monograph","Afterhours","Arcade","Softform","Velocity","Noir","Frequency"]).optional(),
+  variant: z.string().max(60).optional(),
+  providers: z.array(eventSourceSchema).optional(),
+  binding: z.enum(["all","chat","gift","donation","follow","subscribe","viewer_count"]).optional(),
+  target: z.number().positive().optional(),
+  onlyWithData: z.boolean().optional(),
+  lifetime: z.number().nonnegative().optional(),
+  messageTemplate: z.string().max(500).optional(),
+  artwork: z.string().url().optional(),
+  sound: z.string().url().optional(),
+  speak: z.boolean().optional(),
+  delay: z.number().min(0).max(60000).optional(),
+  enterMs: z.number().min(0).max(10000).optional(),
+  exitMs: z.number().min(0).max(10000).optional(),
   preset: z.string().max(60).optional(),
   mediaUrl: z.string().url().optional(),
   mediaType: z.enum(["audio", "video"]).optional(),

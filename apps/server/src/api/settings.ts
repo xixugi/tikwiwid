@@ -6,29 +6,29 @@ import { validApiKey } from "./obs"
 const settingsSchema = z.record(z.string().min(1).max(80), z.unknown())
 
 export function registerSettings(app: FastifyInstance, key?: string) {
-  app.get("/api/settings", async (req, reply) => {
-    if (key?.trim() && !validApiKey(key, req.headers.authorization))
-      return reply.code(401).send({ error: "API key required" })
+  function current() {
     const raw = getSetting("application_settings")
-    let stored: unknown = {}
-    if (raw) {
+    return raw == null ? {} : settingsSchema.parse(JSON.parse(raw))
+  }
+  app.route({
+    method: ["GET", "PUT", "PATCH"],
+    url: "/api/settings",
+    handler(req, reply) {
+      reply.header("Cache-Control", "no-store")
+      if (key?.trim() && !validApiKey(key, req.headers.authorization))
+        return reply.code(401).send({ error: "API key required" })
+      let stored
       try {
-        stored = JSON.parse(raw)
+        stored = current()
       } catch {
-        stored = {}
+        return reply.code(500).send({ error: "Stored settings need recovery" })
       }
-    }
-    const parsed = settingsSchema.safeParse(stored)
-    return { settings: parsed.success ? parsed.data : {} }
-  })
-
-  app.put("/api/settings", async (req, reply) => {
-    if (key?.trim() && !validApiKey(key, req.headers.authorization))
-      return reply.code(401).send({ error: "API key required" })
-    const parsed = settingsSchema.safeParse(req.body)
-    if (!parsed.success)
-      return reply.code(400).send({ error: "Invalid settings payload" })
-    setSetting("application_settings", JSON.stringify(parsed.data))
-    return { settings: parsed.data }
+      if (req.method === "GET") return { settings: stored }
+      const parsed = settingsSchema.safeParse(req.body)
+      if (!parsed.success) return reply.code(400).send({ error: "Invalid settings payload" })
+      const settings = req.method === "PATCH" ? { ...stored, ...parsed.data } : parsed.data
+      setSetting("application_settings", JSON.stringify(settings))
+      return { settings }
+    },
   })
 }

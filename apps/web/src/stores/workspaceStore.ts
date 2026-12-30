@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Scene, SceneItem, SourceDefinition } from '@tikwiwid/shared';
 
 export interface SourceConfig {
   type: 'camera' | 'screen' | 'video' | 'image' | 'text' | 'widget' | 'browser' | 'audio' | 'color' | 'shape';

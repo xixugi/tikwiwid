@@ -256,9 +256,9 @@ button:focus-visible {
 }
 
 .nav-item-active {
-  background: #25272c !important;
+  background:var(--selected);
   color: #f4f4f5;
-  box-shadow: inset 2px 0 #36cfa0;
+  box-shadow:inset 2px 0 var(--lime);
 }
 
 .settings-link {

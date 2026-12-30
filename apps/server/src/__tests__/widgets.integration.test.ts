@@ -164,3 +164,35 @@ it("supports persistent unique widget instance CRUD", async () => {
   const afterDelete = await app.inject({ url: `/api/widget-instances/${id}` })
   expect(afterDelete.statusCode).toBe(404)
 })
+
+it("publishes an isolated transparent composition and restores the immutable snapshot over WS",async()=>{
+ const payload={id:"scene",name:"Output",width:1080,height:1920,privateNote:"editor only",sources:[{id:"g",name:"Goal",x:5,y:7,width:50,height:10,type:"widget",visible:true,widgetKind:"gift-goal",widgetConfig:{...defaultWidgetConfig,collection:"Arcade",target:300}}]}
+ const publish={method:"POST" as const,url:"/api/signal/publish",payload}
+ expect((await app.inject(publish)).statusCode).toBe(401)
+ const result=await app.inject({...publish,headers})
+ expect(result.statusCode).toBe(200)
+ const id=result.json().id
+ for(let n=0;n<2;n++){
+ const ws=new WebSocket(url+"alert&composition="+id)
+ try{
+ const [data]=await once(ws,"message")
+ const packet=JSON.parse(data.toString())
+ expect(packet.type).toBe("composition")
+ expect(packet.scene.sources).toEqual(payload.sources)
+ expect(packet.scene.width).toBe(1080)
+ expect(packet.scene.height).toBe(1920)
+ expect(packet.scene.privateNote).toBeUndefined()
+ }finally{ws.terminate()}
+ }
+})
+
+it("merges dashboard changes without losing other settings",async()=>{
+ const url="/api/settings"
+ const method="PATCH" as const
+ expect((await app.inject({method,url,payload:{workspace:"x"}})).statusCode).toBe(401)
+ for(const payload of [{studio_local_state:"scene data"},{workspace:"QA"}]){
+  expect((await app.inject({method,url,headers,payload})).statusCode).toBe(200)
+ }
+ expect((await app.inject({url,headers})).json().settings).toMatchObject({workspace:"QA",studio_local_state:"scene data"})
+ expect((await app.inject({method,url,headers,payload:[]})).statusCode).toBe(400)
+})

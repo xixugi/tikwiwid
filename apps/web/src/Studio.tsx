@@ -17,7 +17,6 @@ import {
   ZoomOut,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import type { ReactNode } from "react"
 import "./studio-layout.css"
 
 type LayoutPreference = {
@@ -55,10 +54,10 @@ interface WorkspaceState {
   selectedSourceId: string
 }
 
-function TopBar({ layout, onSettingsClick }: { layout: LayoutPreference; onSettingsClick: () => void }) {
+function TopBar({ onSettingsClick }: { onSettingsClick: () => void }) {
   const [liveTitle, setLiveTitle] = useState("Untitled Stream")
   const [editingTitle, setEditingTitle] = useState(false)
-  const [notificationCount, setNotificationCount] = useState(0)
+  const notificationCount = 0
 
   return (
     <header className="studio-topbar">
@@ -788,7 +787,7 @@ export function Studio() {
 
   return (
     <div className="studio-workspace">
-      <TopBar layout={layout} onSettingsClick={() => {}} />
+      <TopBar onSettingsClick={() => {}} />
 
       <div className="studio-main-content">
         <LeftDock

@@ -46,6 +46,25 @@ export class ObsControls {
     private client: OBSWebSocket,
     private onScene: (scene: string) => void,
   ) {}
+  async outputs(){
+    const [stream,record]=await Promise.all([
+      rpc(this.client.call("GetStreamStatus")),
+      rpc(this.client.call("GetRecordStatus"))
+    ])
+    return {streaming:z.boolean().parse(stream.outputActive),recording:z.boolean().parse(record.outputActive)}
+  }
+  async changeOutput(output:"streaming"|"recording",enabled:boolean){
+    const before=await this.outputs()
+    if(before[output]===enabled) return before
+    if(output==="streaming"){
+      if(enabled)await rpc(this.client.call("StartStream"))
+      else await rpc(this.client.call("StopStream"))
+    }else{
+      if(enabled)await rpc(this.client.call("StartRecord"))
+      else await rpc(this.client.call("StopRecord"))
+    }
+    return this.outputs()
+  }
   async scenes() {
     const result = sceneList.parse(await rpc(this.client.call("GetSceneList")))
     return {

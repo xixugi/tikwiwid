@@ -200,3 +200,21 @@ it("disables controls without a server key", async () => {
     await local.close()
   }
 })
+
+it("requires confirmation and reports actual OBS outputs",async()=>{
+ const url="/api/obs/outputs"
+ const method="POST" as const
+ await link("connect")
+ try {
+  expect((await app.inject({url})).statusCode).toBe(401)
+  expect((await app.inject({url,method,headers,payload:{output:"recording",enabled:true}})).statusCode).toBe(400)
+  for(const output of ["streaming","recording"]){
+   for(const enabled of [true,false]){
+    const res=await app.inject({url,method,headers,payload:{output,enabled,confirmed:true}})
+    expect(res.statusCode).toBe(200)
+    expect(res.json()[output]).toBe(enabled)
+    expect((await get("outputs")).json()[output]).toBe(enabled)
+   }
+  }
+ }finally{await link("disconnect")}
+})
